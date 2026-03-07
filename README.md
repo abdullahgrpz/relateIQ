@@ -1,50 +1,110 @@
-# Welcome to your Expo app 👋
+# RelateIQ
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+RelateIQ is an Expo / React Native app for relationship conversation analysis.
 
-## Get started
+It supports:
+- WhatsApp TXT import and share-intent intake
+- screenshot OCR
+- audio transcription
+- teaser-first free flow with premium locks
+- AI-generated reports, reply suggestions, guided plans, and memory views
+- 14 manual UI locales
+
+## Stack
+
+- Expo 54
+- React Native 0.81
+- Expo Router
+- Firebase
+- RevenueCat
+- Zustand
+
+## Project Structure
+
+- `app/`: screens and routes
+- `components/`: UI and upload components
+- `services/`: AI, OCR, billing, i18n, cloud sync
+- `store/`: Zustand app state
+- `utils/`: parsing, safety, memory, retention helpers
+- `backend/firebase/functions/`: backend AI endpoints and Firebase Functions
+- `docs/`: setup and release notes
+
+## Getting Started
 
 1. Install dependencies
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
 ```bash
-npm run reset-project
+npm install
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+2. Copy the environment template
 
-## Learn more
+```bash
+cp .env.example .env
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+3. Fill the required values in `.env`
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Key groups:
+- backend endpoints
+- Firebase web config
+- RevenueCat public keys and ids
+- privacy / terms URLs
 
-## Join the community
+4. Start Expo
 
-Join our community of developers creating universal apps.
+```bash
+npm run start
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Useful commands:
+
+```bash
+npm run web
+npm run android
+npm run lint
+npx tsc --noEmit
+npm run ocr:dev
+```
+
+## Environment
+
+The tracked template is:
+- `.env.example`
+
+Do not commit:
+- `.env`
+- local build outputs
+- generated APK / AAB files
+
+## Release Notes
+
+Android release flow is documented in:
+- `docs/release-checklist.md`
+
+RevenueCat setup is documented in:
+- `docs/revenuecat-setup.md`
+
+## Important Product Notes
+
+- Free users see teaser/basic output first.
+- Premium access is enforced server-side for expensive AI calls.
+- Audio upload is premium-only.
+- WhatsApp share-intent import is supported in native Android builds.
+- Expo Go is not sufficient for native billing validation.
+
+## GitHub Prep
+
+Before pushing:
+
+```bash
+npm run lint
+npx tsc --noEmit
+```
+
+If you are shipping Android:
+
+```bash
+npm run prebuild:android
+cd android && ./gradlew assembleRelease
+```
