@@ -124,10 +124,6 @@ export default function HomeScreen() {
                                 <Ionicons name="pulse-outline" size={18} color="#9FB8FF" />
                                 <Text style={styles.secondaryButtonText}>{t('home.action.memory')}</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.secondaryButton} activeOpacity={0.85} onPress={() => navigateTo('/plan')}>
-                                <Ionicons name="trail-sign-outline" size={18} color="#F4C95D" />
-                                <Text style={styles.secondaryButtonText}>{t('home.action.plan')}</Text>
-                            </TouchableOpacity>
                             <TouchableOpacity style={styles.secondaryButton} activeOpacity={0.85} onPress={() => navigateTo('/crm')}>
                                 <Ionicons name="briefcase-outline" size={18} color="#8CD3FF" />
                                 <Text style={styles.secondaryButtonText}>{t('home.action.business')}</Text>

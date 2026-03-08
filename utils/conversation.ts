@@ -23,6 +23,7 @@ export interface ConversationParticipantCandidate {
 
 export interface WorkingConversationWindow {
     text: string;
+    sourceText: string;
     totalBlocks: number;
     usedBlocks: number;
     trimmed: boolean;
@@ -59,6 +60,11 @@ const GENERIC_PARTICIPANT_LABELS = new Set([
     'user',
     'kullanici',
     'kullanıcı',
+    'whatsapp',
+    'whatsapp not',
+    'whatsapp note',
+    'whatsapp sohbet',
+    'whatsapp sohbeti',
     'karşı taraf',
     'karsi taraf',
     'other',
@@ -78,7 +84,7 @@ const sanitizeParticipantName = (value?: string | null): string => {
 const normalizeParticipantName = (value?: string | null): string => normalize(sanitizeParticipantName(value));
 
 const WHATSAPP_HEADER_REGEX =
-    /^(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}),?\s+(\d{1,2}:\d{2})(?:\s?[—–-]\s?)(.*)$/;
+    /^\[?(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s?[APap][Mm])?)\]?\s*(?:[—–-]\s*)?(.*)$/;
 
 interface WhatsAppMessageBlock {
     id: string;
@@ -175,6 +181,49 @@ const parseWhatsAppBlocks = (text: string): WhatsAppMessageBlock[] => {
     return blocks;
 };
 
+const buildWorkingSourceText = (blocks: WhatsAppMessageBlock[]): string =>
+    blocks
+        .map((block) => {
+            const message = block.text.trim();
+            if (!message) return null;
+            const label = block.speakerLabel?.trim();
+            return label ? `${label}: ${message}` : message;
+        })
+        .filter(Boolean)
+        .join('\n');
+
+const getSignificantParticipants = (
+    candidates: ConversationParticipantCandidate[],
+    preservedNames: string[]
+): ConversationParticipantCandidate[] => {
+    if (candidates.length <= 2) return candidates;
+
+    const topCount = candidates[0]?.lineCount ?? 0;
+    const secondCount = candidates[1]?.lineCount ?? 0;
+    const thirdCount = candidates[2]?.lineCount ?? 0;
+    const preservedSet = new Set(
+        preservedNames.map((name) => normalizeParticipantName(name)).filter(Boolean)
+    );
+
+    const dynamicFloor = Math.max(3, Math.floor(secondCount * 0.55));
+    const dominantFloor = Math.max(3, Math.floor(topCount * 0.18));
+    const isLikelyGroup = thirdCount >= dynamicFloor && thirdCount >= dominantFloor;
+
+    if (!isLikelyGroup) {
+        return candidates
+            .filter((participant, index) => index < 2 || preservedSet.has(normalizeParticipantName(participant.name)))
+            .slice(0, 2);
+    }
+
+    return candidates
+        .filter(
+            (participant) =>
+                participant.lineCount >= dominantFloor ||
+                preservedSet.has(normalizeParticipantName(participant.name))
+        )
+        .slice(0, 8);
+};
+
 const buildConversationLine = (
     rawLabel: string | undefined,
     text: string,
@@ -203,7 +252,7 @@ export const getWorkingConversationWindow = (
 ): WorkingConversationWindow => {
     const source = text.trim();
     if (!source) {
-        return { text: '', totalBlocks: 0, usedBlocks: 0, trimmed: false };
+        return { text: '', sourceText: '', totalBlocks: 0, usedBlocks: 0, trimmed: false };
     }
 
     const whatsappBlocks = parseWhatsAppBlocks(source).filter((block) => Boolean(block.speakerLabel) && block.text.trim().length > 0);
@@ -215,6 +264,7 @@ export const getWorkingConversationWindow = (
 
         return {
             text: buildConversationText(lines, userName, otherPartyName),
+            sourceText: buildWorkingSourceText(recentBlocks),
             totalBlocks: whatsappBlocks.length,
             usedBlocks: recentBlocks.length,
             trimmed: whatsappBlocks.length > recentBlocks.length,
@@ -224,6 +274,7 @@ export const getWorkingConversationWindow = (
     const genericLines = parseConversationText(source, userName, otherPartyName);
     return {
         text: buildConversationText(genericLines, userName, otherPartyName),
+        sourceText: source,
         totalBlocks: genericLines.length,
         usedBlocks: genericLines.length,
         trimmed: false,
@@ -294,62 +345,99 @@ export const inferConversationParticipants = (
         otherPartyNameHint?: string | null;
     }
 ): ParticipantInference | null => {
-    const participants = extractConversationParticipants(text);
-    if (!participants.length) return null;
+    const allParticipants = extractConversationParticipants(text);
+    if (!allParticipants.length) return null;
 
     const userHint = sanitizeParticipantName(options?.userNameHint);
     const otherHint = sanitizeParticipantName(options?.otherPartyNameHint);
     const fileHint = extractWhatsAppCounterpartyHint(options?.fileName);
+    const participantPool = getSignificantParticipants(allParticipants, [
+        userHint,
+        otherHint,
+        fileHint ?? '',
+    ]);
 
     const findParticipant = (candidate?: string | null): string | null => {
         const normalizedCandidate = normalizeParticipantName(candidate);
         if (!normalizedCandidate) return null;
-        const match = participants.find((participant) => normalizeParticipantName(participant.name) === normalizedCandidate);
+        const match = participantPool.find((participant) => normalizeParticipantName(participant.name) === normalizedCandidate);
         return match?.name ?? null;
     };
 
     const matchedUser = findParticipant(userHint);
     const matchedOther = findParticipant(otherHint);
     const matchedFileHint = findParticipant(fileHint);
-    const isGroupChat = participants.length > 2;
+    const isGroupChat = participantPool.length > 2;
+    const topParticipants = participantPool.slice(0, 2).map((participant) => participant.name);
 
     let selfName: string | null = matchedUser;
-    let primaryOtherName: string | null = matchedOther;
+    let primaryOtherName: string | null = matchedOther || matchedFileHint;
     let confidence: ParticipantInference['confidence'] = 'low';
 
-    if (matchedUser) {
-        confidence = matchedOther || matchedFileHint ? 'high' : 'medium';
-    } else if (matchedFileHint && participants.length === 2) {
-        primaryOtherName = matchedFileHint;
-        selfName = participants.find((participant) => participant.name !== matchedFileHint)?.name ?? null;
-        confidence = selfName ? 'high' : 'medium';
-    } else if (matchedOther && participants.length === 2) {
-        primaryOtherName = matchedOther;
-        selfName = participants.find((participant) => participant.name !== matchedOther)?.name ?? null;
-        confidence = selfName ? 'medium' : 'low';
-    }
+    if (!isGroupChat && topParticipants.length === 2) {
+        if (matchedOther && topParticipants.includes(matchedOther)) {
+            primaryOtherName = matchedOther;
+        } else if (matchedFileHint && topParticipants.includes(matchedFileHint)) {
+            primaryOtherName = matchedFileHint;
+        }
 
-    if (!primaryOtherName && matchedFileHint) {
-        primaryOtherName = matchedFileHint;
-        confidence = selfName ? 'medium' : confidence;
+        if (matchedUser && topParticipants.includes(matchedUser)) {
+            selfName = matchedUser;
+        }
+
+        if (!selfName && primaryOtherName) {
+            selfName = topParticipants.find((name) => name !== primaryOtherName) ?? null;
+        }
+
+        if (!primaryOtherName && selfName) {
+            primaryOtherName = topParticipants.find((name) => name !== selfName) ?? null;
+        }
+
+        if (!selfName && !primaryOtherName) {
+            selfName = topParticipants[0] ?? null;
+            primaryOtherName = topParticipants[1] ?? null;
+        }
+
+        if (selfName && primaryOtherName) {
+            confidence = matchedUser || matchedOther || matchedFileHint ? 'high' : 'medium';
+        }
+    } else if (!isGroupChat && topParticipants.length === 1) {
+        selfName = matchedUser || topParticipants[0] || null;
+        primaryOtherName = matchedOther || matchedFileHint || otherHint || fileHint || null;
+        if (selfName && primaryOtherName && selfName !== primaryOtherName) {
+            confidence = matchedOther || matchedFileHint || otherHint || fileHint ? 'medium' : 'low';
+        }
+    } else {
+        if (!selfName) {
+            selfName =
+                participantPool.find((participant) => participant.name !== matchedOther && participant.name !== matchedFileHint)?.name ??
+                participantPool[0]?.name ??
+                null;
+        }
+
+        const groupedOthers = unique(
+            participantPool
+                .map((participant) => participant.name)
+                .filter((name) => name !== selfName)
+        );
+
+        if (!primaryOtherName) {
+            primaryOtherName = groupedOthers[0] ?? null;
+        }
+
+        if (selfName && primaryOtherName) {
+            confidence = matchedUser || matchedOther || matchedFileHint ? 'medium' : 'low';
+        }
     }
 
     const otherNames = unique(
-        participants
+        participantPool
             .map((participant) => participant.name)
             .filter((name) => name !== selfName)
     );
 
-    if (!primaryOtherName && otherNames.length === 1) {
-        primaryOtherName = otherNames[0];
-    }
-
-    if (selfName && primaryOtherName && !isGroupChat && confidence === 'low') {
-        confidence = 'medium';
-    }
-
     return {
-        participants,
+        participants: participantPool,
         selfName,
         primaryOtherName,
         otherNames,

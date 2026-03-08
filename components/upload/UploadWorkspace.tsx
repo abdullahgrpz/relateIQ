@@ -1,4 +1,3 @@
-import { ConversationEditorModal } from '@/components/ui/ConversationEditorModal';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { NeonButton } from '@/components/ui/NeonButton';
 import { QuotaModal } from '@/components/ui/QuotaModal';
@@ -32,11 +31,11 @@ interface UploadWorkspaceProps {
     mode: UploadWorkspaceMode;
 }
 
-const platforms: { key: PlatformType; label: string; icon: string; color: string }[] = [
-    { key: 'whatsapp', label: 'WhatsApp', icon: 'logo-whatsapp', color: '#25D366' },
-    { key: 'telegram', label: 'Telegram', icon: 'paper-plane', color: '#0088cc' },
-    { key: 'sms', label: 'SMS', icon: 'chatbubble', color: '#FF9900' },
-    { key: 'email', label: 'E-posta', icon: 'mail', color: '#FF007F' },
+const platforms: { key: PlatformType; labelKey: string; icon: string; color: string }[] = [
+    { key: 'whatsapp', labelKey: 'uploadWs.platform.whatsapp', icon: 'logo-whatsapp', color: '#25D366' },
+    { key: 'telegram', labelKey: 'uploadWs.platform.telegram', icon: 'paper-plane', color: '#0088cc' },
+    { key: 'sms', labelKey: 'uploadWs.platform.sms', icon: 'chatbubble', color: '#FF9900' },
+    { key: 'email', labelKey: 'uploadWs.platform.email', icon: 'mail', color: '#FF007F' },
 ];
 
 const analysisTypeKeys = [
@@ -80,11 +79,9 @@ const detectOtherPartyNameFromOcrText = (ocrText: string): string | null => {
 export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
     const { t } = useI18n();
     const router = useRouter();
-    const [isAudioLoading, setIsAudioLoading] = useState(false);
     const [isOcrLoading, setIsOcrLoading] = useState(false);
     const [ocrProgressText, setOcrProgressText] = useState('');
     const [clipboardText, setClipboardText] = useState('');
-    const [isEditorVisible, setIsEditorVisible] = useState(false);
     const [isWhatsAppModalVisible, setIsWhatsAppModalVisible] = useState(false);
 
     const {
@@ -156,13 +153,21 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
     }, [mode, profiles, selectedProfileId]);
 
     const participantInference = useMemo(() => {
-        if (mode !== 'relationship' || platform !== 'whatsapp' || !workingConversation.text.trim()) return null;
-        return inferConversationParticipants(workingConversation.text, {
+        if (mode !== 'relationship' || platform !== 'whatsapp' || !workingConversation.sourceText.trim()) return null;
+        return inferConversationParticipants(workingConversation.sourceText, {
             fileName: sharedImportNotice?.fileName,
             userNameHint: userName,
             otherPartyNameHint: otherPartyName || selectedRelationshipProfile?.name,
         });
-    }, [mode, otherPartyName, platform, selectedRelationshipProfile?.name, sharedImportNotice?.fileName, userName, workingConversation.text]);
+    }, [
+        mode,
+        otherPartyName,
+        platform,
+        selectedRelationshipProfile?.name,
+        sharedImportNotice?.fileName,
+        userName,
+        workingConversation.sourceText,
+    ]);
 
     const hasDraftContent = useMemo(() => (
         Boolean(conversationText.trim()) ||
@@ -314,7 +319,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
     const pasteFromClipboard = async () => {
         const text = (await Clipboard.getStringAsync()).trim();
         if (!text) {
-            Alert.alert('Panoda Metin Yok', 'Önce bir metin kopyalayın.');
+            Alert.alert(t('uploadWs.clipboard.noText'), t('uploadWs.clipboard.empty'));
             return;
         }
 
@@ -325,8 +330,8 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
         if (merged.length > MAX_TEXT_LENGTH) {
             resultText = merged.slice(0, MAX_TEXT_LENGTH);
             Alert.alert(
-                'Metin Çok Uzun ⚠️',
-                `Maksimum sınır aşıldı. Performans ve stabilite için metninizin sadece ilk ${MAX_TEXT_LENGTH} karakteri alınmıştır.`
+                t('uploadWs.clipboard.tooLongTitle'),
+                t('uploadWs.clipboard.tooLongDesc')
             );
         } else {
             resultText = merged;
@@ -366,9 +371,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                     onPress: () => {
                         clearWorkspaceDraft(mode);
                         setClipboardText('');
-                        setIsEditorVisible(false);
                         setIsWhatsAppModalVisible(false);
-                        setIsAudioLoading(false);
                         setIsOcrLoading(false);
                         setOcrProgressText('');
                         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -377,26 +380,6 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
             ]
         );
     }, [clearWorkspaceDraft, mode, t]);
-
-    const runAudioTranscription = useCallback(async (
-        audio: { uri: string; name: string; mimeType: string; sizeBytes?: number; durationMillis?: number },
-        languageHint?: string
-    ) => {
-        const previousText = conversationText;
-        try {
-            setIsAudioLoading(true);
-            setConversationText('🎙️ ' + t('uploadWs.audio.loading'));
-            const { transcribeAudioFile } = await import('@/services/audio');
-            const text = await transcribeAudioFile(audio, languageHint);
-            setConversationText(text);
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        } catch (e: any) {
-            setConversationText(previousText);
-            Alert.alert(t('uploadWs.audio.error'), e?.message ?? t('uploadWs.audio.errorDesc'));
-        } finally {
-            setIsAudioLoading(false);
-        }
-    }, [conversationText, setConversationText, t]);
 
     return (
         <View style={styles.container}>
@@ -443,10 +426,12 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                                 : t('uploadWs.shareImport.unreadableTitle')}
                                         </Text>
                                         <Text style={styles.sharedImportDesc}>
-                                            {(sharedImportNotice.status === 'ready'
-                                                ? t('uploadWs.shareImport.readyDesc')
-                                                : t('uploadWs.shareImport.unreadableDesc')
-                                            ).replace('{{fileName}}', sharedImportNotice.fileName)}
+                                            {t(
+                                                sharedImportNotice.status === 'ready'
+                                                    ? 'uploadWs.shareImport.readyDesc'
+                                                    : 'uploadWs.shareImport.unreadableDesc',
+                                                { fileName: sharedImportNotice.fileName }
+                                            )}
                                         </Text>
                                         <Text style={styles.sharedImportFile}>{sharedImportNotice.fileName}</Text>
                                     </View>
@@ -467,7 +452,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                     onPress={() => setPlatform(p.key)}
                                 >
                                     <Ionicons name={p.icon as any} size={16} color={platform === p.key ? p.color : '#B1A8D9'} />
-                                    <Text style={[styles.platformChipText, platform === p.key && { color: '#fff' }]}>{p.label}</Text>
+                                    <Text style={[styles.platformChipText, platform === p.key && { color: '#fff' }]}>{t(p.labelKey)}</Text>
                                 </TouchableOpacity>
                             ))}
                         </View>
@@ -519,7 +504,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                 maxLength={MAX_TEXT_LENGTH}
                             />
                             <View style={styles.inputFooter}>
-                                <Text style={styles.charCount}>{t('uploadWs.input.chars').replace('{{count}}', String(conversationText.length))}</Text>
+                                <Text style={styles.charCount}>{t('uploadWs.input.chars', { count: conversationText.length })}</Text>
                                 <View style={styles.inputFooterActions}>
                                     <TouchableOpacity
                                         style={[styles.swapBtn, !conversationText.trim() && styles.swapBtnDisabled]}
@@ -547,15 +532,13 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                             <Ionicons name="checkmark-done-outline" size={16} color="#7CE3D1" />
                                             <Text style={styles.validatorTitle}>{t('uploadWs.validator.title')}</Text>
                                         </View>
-                                        <TouchableOpacity
-                                            style={styles.validatorAction}
-                                            onPress={() => setIsEditorVisible(true)}
-                                        >
-                                            <Text style={styles.validatorActionText}>{t('uploadWs.validator.edit')}</Text>
-                                        </TouchableOpacity>
                                     </View>
                                     <Text style={styles.validatorMeta}>
-                                        {t('uploadWs.validator.meta').replace('{{you}}', String(conversationSummary.youCount)).replace('{{them}}', String(conversationSummary.themCount)).replace('{{unknown}}', String(conversationSummary.unknownCount))}
+                                        {t('uploadWs.validator.meta', {
+                                            you: conversationSummary.youCount,
+                                            them: conversationSummary.themCount,
+                                            unknown: conversationSummary.unknownCount,
+                                        })}
                                     </Text>
                                     <Text style={styles.validatorHint}>
                                         {t('uploadWs.validator.hint')}
@@ -729,10 +712,6 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                                             <Text style={styles.participantActionText}>{t('uploadWs.participants.swap')}</Text>
                                                         </TouchableOpacity>
                                                     )}
-                                                    <TouchableOpacity style={styles.participantActionBtn} onPress={() => setIsEditorVisible(true)}>
-                                                        <Ionicons name="create-outline" size={14} color="#7CE3D1" />
-                                                        <Text style={styles.participantActionText}>{t('uploadWs.participants.edit')}</Text>
-                                                    </TouchableOpacity>
                                                 </View>
                                             </>
                                         );
@@ -776,7 +755,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                     if (!imageUris?.length) return;
 
                                     setIsOcrLoading(true);
-                                    setOcrProgressText(t('uploadWs.ocr.progress.loading').replace('{{count}}', String(imageUris.length)));
+                                    setOcrProgressText(t('uploadWs.ocr.progress.loading', { count: imageUris.length }));
                                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
                                     const existingText = previousText.trim();
@@ -791,7 +770,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                             }
                                             : { platform },
                                         (current, total) => {
-                                            setOcrProgressText(t('uploadWs.ocr.progress.context').replace('{{current}}', String(current)).replace('{{total}}', String(total)));
+                                            setOcrProgressText(t('uploadWs.ocr.progress.context', { current, total }));
                                         }
                                     );
 
@@ -831,57 +810,8 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                     {isOcrLoading
                                         ? t('uploadWs.ocr.loading')
                                         : isPremiumActive
-                                            ? t('uploadWs.ocr.premium').replace('{{max}}', String(PREMIUM_MAX_SCREENSHOTS))
-                                            : t('uploadWs.ocr.free').replace('{{free}}', String(FREE_MAX_SCREENSHOTS)).replace('{{premium}}', String(PREMIUM_MAX_SCREENSHOTS))}
-                                </Text>
-                            </View>
-                            <Ionicons name="chevron-forward" size={18} color="rgba(177, 168, 217, 0.4)" />
-                        </TouchableOpacity>
-                    </Animated.View>
-
-                    <Animated.View entering={FadeInDown.delay(270).duration(600)}>
-                        <TouchableOpacity
-                            style={styles.audioBtn}
-                            activeOpacity={0.7}
-                            onPress={async () => {
-                                if (isAudioLoading) return;
-
-                                if (!isPremiumActive) {
-                                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                                    openPaywallForFeature({
-                                        feature: 'audio_transcription',
-                                        sourceRoute,
-                                    });
-                                    return;
-                                }
-
-                                const previousText = conversationText;
-                                try {
-                                    setIsAudioLoading(true);
-                                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                                    const { pickAudioFile } = await import('@/services/audio');
-                                    const audio = await pickAudioFile();
-                                    if (!audio) return;
-                                    await runAudioTranscription(audio);
-                                } catch (e: any) {
-                                    setConversationText(previousText);
-                                    Alert.alert(t('uploadWs.audio.error'), e?.message ?? t('uploadWs.audio.errorDesc'));
-                                } finally {
-                                    setIsAudioLoading(false);
-                                }
-                            }}
-                        >
-                            <View style={styles.audioIconBg}>
-                                <Ionicons name={isAudioLoading ? 'hourglass' : 'mic'} size={22} color="#FF007F" />
-                            </View>
-                            <View style={styles.audioTexts}>
-                                <Text style={styles.audioTitle}>{t('uploadWs.audio.title')}</Text>
-                                <Text style={styles.audioDesc}>
-                                    {isAudioLoading
-                                        ? t('uploadWs.audio.loading')
-                                        : isPremiumActive
-                                            ? t('uploadWs.audio.premium')
-                                            : t('uploadWs.audio.locked')}
+                                            ? t('uploadWs.ocr.premium', { max: PREMIUM_MAX_SCREENSHOTS })
+                                            : t('uploadWs.ocr.free', { free: FREE_MAX_SCREENSHOTS, premium: PREMIUM_MAX_SCREENSHOTS })}
                                 </Text>
                             </View>
                             <Ionicons name="chevron-forward" size={18} color="rgba(177, 168, 217, 0.4)" />
@@ -1048,27 +978,13 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                 maxCount={quota.dailyLimit}
             />
 
-            <ConversationEditorModal
-                visible={isEditorVisible}
-                value={conversationText}
-                userName={userName}
-                otherPartyName={otherPartyName}
-                onApply={setConversationText}
-                onClose={() => setIsEditorVisible(false)}
-            />
-
             <WhatsAppGuideModal
                 visible={isWhatsAppModalVisible && !isShareImportProcessing}
                 onClose={() => setIsWhatsAppModalVisible(false)}
                 onTextExtracted={(text) => {
                     const existingText = conversationText.trim();
                     const mergedText = existingText ? `${existingText}\n\n${text}` : text;
-                    const normalizedText = getWorkingConversationWindow(
-                        mergedText,
-                        userName,
-                        otherPartyName
-                    ).text;
-                    setConversationText(normalizedText);
+                    setConversationText(mergedText.trim());
                 }}
             />
 

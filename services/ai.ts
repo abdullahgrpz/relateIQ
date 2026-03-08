@@ -80,7 +80,11 @@ const assertString = (value: unknown, label: string): string => {
 };
 
 const assertNumber = (value: unknown, label: string, min = 0, max = 100): number => {
-  const num = Number(value);
+  const normalizedValue =
+    typeof value === 'string'
+      ? Number.parseFloat(value.replace(',', '.').match(/-?\d+(?:\.\d+)?/)?.[0] ?? '')
+      : Number(value);
+  const num = normalizedValue;
   if (!Number.isFinite(num)) {
     throw new Error(`${label} eksik veya bozuk döndü.`);
   }

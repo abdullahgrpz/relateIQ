@@ -368,12 +368,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
             return;
         }
 
-        if (pendingAction.feature === 'guided_repair') {
-            set({ pendingAction: null });
-            router.push('/plan' as any);
-            return;
-        }
-
         if (
             pendingAction.feature === 'report_chat' ||
             pendingAction.feature === 'share_artifacts' ||
@@ -552,9 +546,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                     freshState.otherPartyName
                 ).text.trim();
 
-                console.log('[RelateIQ] Starting analysis, text length:', freshText?.length ?? 0);
-
-                console.log('[RelateIQ] Calling analysis backend...');
                 const report = await analyzeConversation({
                     text: freshText!,
                     platform: freshState.platform,
@@ -567,8 +558,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                     businessContext: freshState.businessContext || undefined,
                     appLocale: freshState.appLocale,
                 });
-                console.log('[RelateIQ] Analysis returned. Risk:', report.riskScore);
-
                 clearInterval(progressInterval);
 
                 const currentState = get();

@@ -15,6 +15,11 @@ export default function UploadModeSelectScreen() {
 
     const uploadPaths = [
         {
+            icon: 'logo-whatsapp',
+            title: t('upload.input.whatsapp.title'),
+            desc: t('upload.input.whatsapp.desc'),
+        },
+        {
             icon: 'image-outline',
             title: t('upload.input.screenshot.title'),
             desc: t('upload.input.screenshot.desc'),
@@ -23,11 +28,6 @@ export default function UploadModeSelectScreen() {
             icon: 'document-text-outline',
             title: t('upload.input.paste.title'),
             desc: t('upload.input.paste.desc'),
-        },
-        {
-            icon: 'mic-outline',
-            title: t('upload.input.audio.title'),
-            desc: t('upload.input.audio.desc'),
         },
     ];
 

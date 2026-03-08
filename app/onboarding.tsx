@@ -46,8 +46,8 @@ export default function OnboardingScreen() {
             color: '#9D4EDD',
         },
         {
-            id: 'voice',
-            icon: 'mic',
+            id: 'simulation',
+            icon: 'people',
             title: t('onboarding.slide3.title'),
             description: t('onboarding.slide3.desc'),
             color: '#FF007F',

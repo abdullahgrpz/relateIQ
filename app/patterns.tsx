@@ -252,25 +252,6 @@ export default function PatternsScreen() {
                                 ))}
                             </Animated.View>
 
-                            <Animated.View entering={FadeInUp.delay(200).duration(500)}>
-                                <TouchableOpacity
-                                    style={styles.planButton}
-                                    onPress={() => {
-                                        if (patternLocked) {
-                                            openPaywallForFeature({
-                                                feature: 'pattern_memory',
-                                                sourceRoute: '/patterns',
-                                                reportId: currentReport?.id,
-                                            });
-                                            return;
-                                        }
-                                        router.push('/plan' as any);
-                                    }}
-                                >
-                                    <Ionicons name="trail-sign-outline" size={18} color="#F5FBFF" />
-                                    <Text style={styles.planButtonText}>Guided Repair planini aç</Text>
-                                </TouchableOpacity>
-                            </Animated.View>
                         </>
                     )}
                 </ScrollView>

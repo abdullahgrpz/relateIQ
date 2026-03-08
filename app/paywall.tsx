@@ -26,6 +26,7 @@ import {
     ActivityIndicator,
     Alert,
     Image,
+    InteractionManager,
     ScrollView,
     StyleSheet,
     Text,
@@ -139,6 +140,7 @@ export default function PaywallScreen() {
     const [isPurchasing, setIsPurchasing] = useState(false);
     const [isRestoring, setIsRestoring] = useState(false);
     const [billingError, setBillingError] = useState<string | null>(null);
+    const [resumePendingActionRequested, setResumePendingActionRequested] = useState(false);
 
     useEffect(() => {
         let isMounted = true;
@@ -216,6 +218,18 @@ export default function PaywallScreen() {
             : t('paywall.status.active')
         : billingError;
 
+    useEffect(() => {
+        if (!resumePendingActionRequested || !isPremiumActive) {
+            return;
+        }
+
+        setResumePendingActionRequested(false);
+        router.back();
+        InteractionManager.runAfterInteractions(() => {
+            useRelateStore.getState().resumePendingAction();
+        });
+    }, [isPremiumActive, resumePendingActionRequested, router]);
+
     const enableTestPremium = useCallback(async () => {
         setTestPremiumOverrideEnabled(true);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -284,11 +298,7 @@ export default function PaywallScreen() {
             const status = await purchaseBillingPackage(selectedPackage.source);
             if (hasPremiumEntitlement(status)) {
                 await refreshBillingStatus();
-                Alert.alert('Plus aktif', 'Premium entitlement basariyla dogrulandi.');
-                router.back();
-                setTimeout(() => {
-                    useRelateStore.getState().resumePendingAction();
-                }, 180);
+                setResumePendingActionRequested(true);
                 return;
             }
 
@@ -315,11 +325,8 @@ export default function PaywallScreen() {
         try {
             const status = await restoreBillingPurchases();
             if (hasPremiumEntitlement(status)) {
-                Alert.alert('Restore tamamlandi', 'Aktif entitlement bulundu ve premium acildi.');
-                router.back();
-                setTimeout(() => {
-                    useRelateStore.getState().resumePendingAction();
-                }, 180);
+                await refreshBillingStatus();
+                setResumePendingActionRequested(true);
                 return;
             }
 

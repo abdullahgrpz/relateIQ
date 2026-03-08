@@ -1,5 +1,5 @@
 import { useI18n } from '@/services/i18n';
-import { cleanWhatsAppExportText, readTextFileFromUri } from '@/services/whatsappImport';
+import { readTextFileFromUri } from '@/services/whatsappImport';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
@@ -297,10 +297,10 @@ export default function WhatsAppGuideModal({ visible, onClose, onTextExtracted }
             const fileUri = result.assets[0].uri;
 
             const textContentStr = await readTextFileFromUri(fileUri);
-            const cleanedText = cleanWhatsAppExportText(textContentStr);
+            const importedText = textContentStr.trim();
 
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            onTextExtracted(cleanedText);
+            onTextExtracted(importedText);
             onClose();
             setStep(0);
         } catch (error: any) {

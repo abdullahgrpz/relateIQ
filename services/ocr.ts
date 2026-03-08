@@ -3,6 +3,7 @@ import { buildBackendServiceError, isPremiumGateError } from '@/services/backend
 import { getClientFeatureAccessState, hasPremiumAccess } from '@/services/monetization';
 import { useRelateStore } from '@/store/useRelateStore';
 import { getPublicEnv } from '@/utils/env';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { generateImageTeaser } from './teaser';
 
@@ -30,19 +31,80 @@ export interface OcrResult {
   promptVersion?: string;
 }
 
+const imageBase64Cache = new Map<string, string>();
+
+const normalizeUri = (uri: string): string => {
+  if (!uri) return uri;
+  if (uri.includes('://')) return uri;
+  if (uri.startsWith('/')) return `file://${uri}`;
+  return uri;
+};
+
+const buildCacheUri = (fileName = 'ocr-image.jpg'): string | null => {
+  const baseDir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
+  if (!baseDir) return null;
+
+  const safeName = fileName
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '') || 'ocr-image.jpg';
+
+  return `${baseDir}ocr-import-${Date.now()}-${safeName}`;
+};
+
+const ensureReadableUri = async (uri: string): Promise<string> => {
+  const normalizedUri = normalizeUri(uri);
+  if (!normalizedUri.startsWith('content://')) {
+    return normalizedUri;
+  }
+
+  const cachedUri = buildCacheUri();
+  if (!cachedUri) {
+    return normalizedUri;
+  }
+
+  await FileSystem.copyAsync({
+    from: normalizedUri,
+    to: cachedUri,
+  });
+
+  return cachedUri;
+};
+
+const buildImageTeaserResult = (imageCount: number, state: ReturnType<typeof useRelateStore.getState>, hints?: OcrHints): OcrResult => {
+  const teaser = generateImageTeaser(imageCount, {
+    mode: state.analysisMode,
+    platform: hints?.platform || 'whatsapp',
+    localePreference: state.appLocale,
+  });
+
+  return {
+    text: teaser.summary,
+    speakerBlocks: [],
+    detectedLanguage: teaser.detectedLanguage,
+    ocrConfidence: teaser.ocrConfidence,
+    promptVersion: teaser.promptVersion,
+  };
+};
+
 const imageUriToBase64 = async (imageUri: string): Promise<string> => {
   try {
-    const response = await fetch(imageUri);
-    const blob = await response.blob();
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const dataUrl = reader.result as string;
-        resolve(dataUrl.split(',')[1] || '');
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
+    const cachedBase64 = imageBase64Cache.get(imageUri);
+    if (cachedBase64) {
+      return cachedBase64;
+    }
+
+    const readableUri = await ensureReadableUri(imageUri);
+    const base64 = await FileSystem.readAsStringAsync(readableUri, {
+      encoding: FileSystem.EncodingType.Base64,
     });
+
+    if (!base64.trim()) {
+      throw new Error('empty_base64');
+    }
+
+    imageBase64Cache.set(imageUri, base64);
+    return base64;
   } catch {
     throw new Error('Görsel okunamadı');
   }
@@ -97,7 +159,9 @@ export const pickScreenshot = async (): Promise<string | null> => {
   });
 
   if (result.canceled || !result.assets?.[0]) return null;
-  (result.assets[0] as any)._base64 = result.assets[0].base64;
+  if (result.assets[0].base64) {
+    imageBase64Cache.set(result.assets[0].uri, result.assets[0].base64);
+  }
   return result.assets[0].uri;
 };
 
@@ -132,18 +196,7 @@ export const extractConversationFromImage = async (imageUri: string, hints?: Ocr
   });
 
   if (accessState !== 'allowed') {
-    const teaser = generateImageTeaser(1, {
-      mode: state.analysisMode,
-      platform: hints?.platform || 'whatsapp',
-      localePreference: state.appLocale,
-    });
-    return {
-      text: teaser.summary,
-      speakerBlocks: [],
-      detectedLanguage: teaser.detectedLanguage,
-      ocrConfidence: teaser.ocrConfidence,
-      promptVersion: teaser.promptVersion,
-    };
+    return buildImageTeaserResult(1, state, hints);
   }
 
   const base64 = await imageUriToBase64(imageUri);
@@ -220,6 +273,21 @@ export const extractConversationsFromImages = async (
   hints?: OcrHints,
   onProgress?: (current: number, total: number) => void
 ): Promise<OcrResult[]> => {
+  const state = useRelateStore.getState();
+  const accessState = getClientFeatureAccessState('advanced_ocr', {
+    isPremium: hasPremiumAccess({
+      quotaIsPremium: state.quota.isPremium,
+      entitlementStatus: state.premiumEntitlementStatus,
+      testPremiumOverride: state.isTestPremiumOverrideEnabled,
+    }),
+    hasTrialQuota: state.checkQuota(),
+  });
+
+  if (accessState !== 'allowed') {
+    onProgress?.(imageUris.length > 0 ? 1 : 0, imageUris.length);
+    return [buildImageTeaserResult(Math.max(imageUris.length, 1), state, hints)];
+  }
+
   const results: OcrResult[] = [];
 
   for (let index = 0; index < imageUris.length; index += 1) {

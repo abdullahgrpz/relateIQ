@@ -9,7 +9,6 @@ import {
     ActivityIndicator,
     FlatList,
     KeyboardAvoidingView,
-    Modal,
     Platform,
     StyleSheet,
     Text,
@@ -19,8 +18,6 @@ import {
     type ListRenderItem,
 } from 'react-native';
 import Animated, { FadeIn, FadeInUp, Layout } from 'react-native-reanimated';
-
-import { GodScoreSimulator } from './GodScoreSimulator';
 
 interface Message {
     id: string;
@@ -45,6 +42,7 @@ const toBackendMessages = (messages: Message[]): ReportChatMessage[] =>
 export function AiChatBox({ report }: AiChatBoxProps) {
     const { appLocale } = useRelateStore();
     const { t } = useI18n();
+    const inputTextRef = useRef('');
     const [messages, setMessages] = useState<Message[]>([
         {
             id: 'seed',
@@ -54,7 +52,6 @@ export function AiChatBox({ report }: AiChatBoxProps) {
     ]);
     const [inputText, setInputText] = useState('');
     const [isTyping, setIsTyping] = useState(false);
-    const [showGodScore, setShowGodScore] = useState(false);
     const listRef = useRef<FlatList<ChatRow>>(null);
 
     const rows = useMemo<ChatRow[]>(
@@ -73,6 +70,7 @@ export function AiChatBox({ report }: AiChatBoxProps) {
                 sender: 'ai',
             },
         ]);
+        inputTextRef.current = '';
         setInputText('');
         setIsTyping(false);
     }, [report.id, t]);
@@ -86,7 +84,7 @@ export function AiChatBox({ report }: AiChatBoxProps) {
     }, [rows]);
 
     const handleSend = async () => {
-        const question = inputText.trim();
+        const question = inputTextRef.current.trim();
         if (!question || isTyping) return;
 
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -94,6 +92,7 @@ export function AiChatBox({ report }: AiChatBoxProps) {
         const nextMessages = [...messages, userMessage];
 
         setMessages(nextMessages);
+        inputTextRef.current = '';
         setInputText('');
         setIsTyping(true);
 
@@ -197,20 +196,16 @@ export function AiChatBox({ report }: AiChatBoxProps) {
                         placeholder={t('assistant.placeholder')}
                         placeholderTextColor="rgba(177, 168, 217, 0.42)"
                         value={inputText}
-                        onChangeText={setInputText}
+                        onChangeText={(value) => {
+                            inputTextRef.current = value;
+                            setInputText(value);
+                        }}
                         multiline
                         scrollEnabled
                         textAlignVertical="top"
                         maxLength={420}
                         onFocus={() => setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 140)}
                     />
-                    <TouchableOpacity
-                        style={styles.godScoreBtn}
-                        onPress={() => setShowGodScore(true)}
-                        activeOpacity={0.7}
-                    >
-                        <Ionicons name="flash" size={18} color="#00F0FF" />
-                    </TouchableOpacity>
                     <TouchableOpacity
                         style={[styles.sendButton, (!inputText.trim() || isTyping) && styles.sendButtonDisabled]}
                         onPress={() => {
@@ -222,17 +217,6 @@ export function AiChatBox({ report }: AiChatBoxProps) {
                     </TouchableOpacity>
                 </View>
             </KeyboardAvoidingView>
-
-            <Modal visible={showGodScore} animationType="slide" presentationStyle="pageSheet">
-                <GodScoreSimulator
-                    initialText={inputText}
-                    onClose={() => setShowGodScore(false)}
-                    onApply={(refined) => {
-                        setInputText(refined);
-                        setShowGodScore(false);
-                    }}
-                />
-            </Modal>
         </View>
     );
 }
@@ -346,16 +330,6 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 16,
         fontWeight: '600',
-    },
-    godScoreBtn: {
-        width: 48,
-        height: 48,
-        borderRadius: 16,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(0, 240, 255, 0.08)',
-        borderWidth: 1,
-        borderColor: 'rgba(0, 240, 255, 0.12)',
     },
     sendButton: {
         width: 48,

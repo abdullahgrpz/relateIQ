@@ -61,13 +61,6 @@ export function TeaserSalesDeck({ report }: TeaserSalesDeckProps) {
                 feature: 'pattern_memory' as const,
                 accent: '#FFD166',
             },
-            {
-                icon: 'sparkles-outline',
-                title: t('premium.feature.guidedRepair'),
-                body: t('report.teaser.preview.plan'),
-                feature: 'guided_repair' as const,
-                accent: '#7CE3D1',
-            },
         ],
         [t]
     );

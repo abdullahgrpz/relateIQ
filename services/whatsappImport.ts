@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import { unzipSync, strFromU8 } from 'fflate';
+import { unzip, strFromU8 } from 'fflate';
 import { Buffer } from 'buffer';
 
 type ShareIntentLike = {
@@ -11,11 +11,7 @@ type ShareIntentLike = {
   }> | null;
 };
 
-const WHATSAPP_EXPORT_PREFIX_REGEX =
-  /^\[?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}[, ]+\d{1,2}:\d{2}(:\d{2})?\]?\s*[-]?\s*/gm;
-
-export const cleanWhatsAppExportText = (rawText: string): string =>
-  rawText.replace(WHATSAPP_EXPORT_PREFIX_REGEX, '').trim();
+export const cleanWhatsAppExportText = (rawText: string): string => rawText.trim();
 
 export const readTextFileFromUri = async (uri: string): Promise<string> => {
   const readableUri = await ensureReadableUri(uri);
@@ -89,9 +85,20 @@ const isZipLikeFile = (file: { path?: string | null; mimeType?: string | null; f
   );
 };
 
+const unzipEntriesAsync = (zipBytes: Uint8Array): Promise<Record<string, Uint8Array>> =>
+  new Promise((resolve, reject) => {
+    unzip(zipBytes, (error, entries) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(entries);
+    });
+  });
+
 const extractTextFromZipUri = async (uri: string, fileName?: string | null): Promise<string | null> => {
   const zipBytes = await readBinaryFileFromUri(uri, fileName);
-  const entries = unzipSync(zipBytes);
+  const entries = await unzipEntriesAsync(zipBytes);
 
   const candidates = Object.entries(entries)
     .filter(([name, content]) => {
@@ -115,7 +122,7 @@ const extractTextFromZipUri = async (uri: string, fileName?: string | null): Pro
     candidates.find((entry) => /_chat|whatsapp|sohbet|chat/i.test(entry.name)) ??
     candidates.sort((left, right) => right.text.length - left.text.length)[0];
 
-  return cleanWhatsAppExportText(bestMatch.text);
+  return bestMatch.text.trim();
 };
 
 export const extractConversationTextFromShareIntent = async (
@@ -123,7 +130,7 @@ export const extractConversationTextFromShareIntent = async (
 ): Promise<string | null> => {
   const textCandidate = shareIntent.text?.trim();
   if (textCandidate) {
-    return cleanWhatsAppExportText(textCandidate);
+    return textCandidate;
   }
 
   const files = shareIntent.files?.filter((file) => !!file.path) ?? [];
@@ -142,8 +149,8 @@ export const extractConversationTextFromShareIntent = async (
     if (isTextLike) {
       try {
         const fileText = await readTextFileFromUri(file.path);
-        const cleaned = cleanWhatsAppExportText(fileText);
-        if (cleaned) return cleaned;
+        const trimmed = fileText.trim();
+        if (trimmed) return trimmed;
       } catch {
         // try next strategy
       }
@@ -163,8 +170,8 @@ export const extractConversationTextFromShareIntent = async (
     if (!file.path) continue;
     try {
       const fallbackText = await readTextFileFromUri(file.path);
-      const cleaned = cleanWhatsAppExportText(fallbackText);
-      if (cleaned) return cleaned;
+      const trimmed = fallbackText.trim();
+      if (trimmed) return trimmed;
     } catch {
       // ignore and continue
     }

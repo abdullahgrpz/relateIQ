@@ -50,6 +50,7 @@ export default function RoleplayScreen() {
     }>();
     const { t } = useI18n();
     const listRef = useRef<FlatList<ChatRow>>(null);
+    const inputTextRef = useRef('');
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [inputText, setInputText] = useState('');
     const [isTyping, setIsTyping] = useState(false);
@@ -155,7 +156,7 @@ export default function RoleplayScreen() {
     );
 
     const handleSend = async () => {
-        const fullMessage = inputText.trim();
+        const fullMessage = inputTextRef.current.trim();
         if (!fullMessage || isTyping || !isPremiumActive) return;
 
         const userMessage: ChatMessage = {
@@ -166,6 +167,7 @@ export default function RoleplayScreen() {
         const nextMessages = [...messages, userMessage];
 
         setMessages(nextMessages);
+        inputTextRef.current = '';
         setInputText('');
         setIsTyping(true);
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -310,7 +312,10 @@ export default function RoleplayScreen() {
                         placeholder={t('roleplay.inputPlaceholder')}
                         placeholderTextColor="rgba(177, 168, 217, 0.42)"
                         value={inputText}
-                        onChangeText={setInputText}
+                        onChangeText={(value) => {
+                            inputTextRef.current = value;
+                            setInputText(value);
+                        }}
                         multiline
                         textAlignVertical="top"
                         scrollEnabled

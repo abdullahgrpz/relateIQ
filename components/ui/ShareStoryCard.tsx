@@ -18,6 +18,7 @@ type ArtifactMode = 'summary' | 'wrapped' | 'radar' | 'reply';
 interface ShareStoryCardProps {
     report: AnalysisReport;
     isPremium?: boolean;
+    shareSignal?: number;
 }
 
 type ShareCopy = {
@@ -626,7 +627,7 @@ const SHARE_COPY: Record<SupportedLocale, ShareCopy> = {
 
 const clamp = (value: number, min = 0, max = 100) => Math.max(min, Math.min(max, Math.round(value)));
 
-export const ShareStoryCard = ({ report, isPremium = false }: ShareStoryCardProps) => {
+export const ShareStoryCard = ({ report, isPremium = false, shareSignal }: ShareStoryCardProps) => {
     const { locale } = useI18n();
     const [artifactMode, setArtifactMode] = useState<ArtifactMode>('wrapped');
     const viewShotRef = useRef<ViewShot>(null);
@@ -688,6 +689,11 @@ export const ShareStoryCard = ({ report, isPremium = false }: ShareStoryCardProp
             console.warn('Share failed:', error);
         }
     }, [copy.scoreLabel, copy.shareDialogTitle, safeDisputeReason, safeRiskScore]);
+
+    useEffect(() => {
+        if (!shareSignal) return;
+        void handleShare();
+    }, [handleShare, shareSignal]);
 
     const renderArtifactContent = () => {
         if (artifactMode === 'summary') {

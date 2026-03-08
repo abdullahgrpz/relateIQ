@@ -1,6 +1,5 @@
 import { AnimatedWave } from '@/components/ui/AnimatedWave';
 import { GlassCard } from '@/components/ui/GlassCard';
-import { NeonButton } from '@/components/ui/NeonButton';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useI18n } from '@/services/i18n';
 import { useRelateStore } from '@/store/useRelateStore';
@@ -8,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 
 export default function InsightsScreen() {
     const { t } = useI18n();
@@ -142,14 +141,6 @@ export default function InsightsScreen() {
                         ))}
                     </View>
 
-                    {/* CTA */}
-                    <Animated.View entering={FadeInDown.delay(1000).springify()} style={styles.ctaContainer}>
-                        <NeonButton
-                            title={t('insights.btn.plan')}
-                            onPress={() => router.push('/plan' as any)}
-                            fullWidth
-                        />
-                    </Animated.View>
                 </ScrollView>
             </SafeAreaView>
         </View>

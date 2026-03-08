@@ -2,9 +2,7 @@ import { AiChatBox } from '@/components/ui/AiChatBox';
 import { AnalysisLoading } from '@/components/ui/AnalysisLoading';
 import { EvidenceBoard } from '@/components/ui/EvidenceBoard';
 import { GlassCard } from '@/components/ui/GlassCard';
-import { LiveWhisperSimulator } from '@/components/ui/LiveWhisperSimulator';
 import { NeonButton } from '@/components/ui/NeonButton';
-import { PremiumLockOverlay } from '@/components/ui/PremiumLockOverlay';
 import { ProgressRing } from '@/components/ui/ProgressRing';
 import { SafetyPanel } from '@/components/ui/SafetyPanel';
 import { SeverityDots } from '@/components/ui/SeverityDots';
@@ -14,7 +12,7 @@ import { SpiderChart } from '@/components/ui/SpiderChart';
 import { TeaserSalesDeck } from '@/components/ui/TeaserSalesDeck';
 import { analyzeConversation } from '@/services/ai';
 import { useI18n } from '@/services/i18n';
-import { hasPremiumAccess, isFeatureLockedForFreeUser } from '@/services/monetization';
+import { hasPremiumAccess } from '@/services/monetization';
 import { openPaywallForFeature } from '@/services/premiumFlow';
 import { ExtractedAction, useRelateStore } from '@/store/useRelateStore';
 import { deriveSafetyIntervention } from '@/utils/safety';
@@ -24,7 +22,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Modal, SafeAreaView, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 export default function ReportScreen() {
@@ -51,9 +49,9 @@ export default function ReportScreen() {
         setPendingAction,
     } = useRelateStore();
     const [selectedTone, setSelectedTone] = useState<string | null>(null);
-    const [showWhisper, setShowWhisper] = useState(false);
     const [isRegenerating, setIsRegenerating] = useState(false);
     const [crmToastMessage, setCrmToastMessage] = useState<string | null>(null);
+    const [shareSignal, setShareSignal] = useState(0);
 
     // Manage dismissed actions locally so we don't mutate the raw report right away
     const [dismissedActionIds, setDismissedActionIds] = useState<Set<string>>(new Set());
@@ -75,14 +73,8 @@ export default function ReportScreen() {
         testPremiumOverride: isTestPremiumOverrideEnabled,
     });
     const showSalesPreview = isTeaserMode || !isPremiumActive;
-    const evidenceLocked = showSalesPreview || isFeatureLockedForFreeUser('evidence_board', isPremiumActive);
-    const repliesLocked = showSalesPreview || isFeatureLockedForFreeUser('reply_suggestions', isPremiumActive);
-    const reportChatLocked = showSalesPreview || isFeatureLockedForFreeUser('report_chat', isPremiumActive);
-    const roleplayLocked = showSalesPreview || isFeatureLockedForFreeUser('roleplay', isPremiumActive);
-    const patternsLocked = isFeatureLockedForFreeUser('pattern_memory', isPremiumActive);
-    const guidedRepairLocked = isFeatureLockedForFreeUser('guided_repair', isPremiumActive);
-    const shareLocked = isFeatureLockedForFreeUser('share_artifacts', isPremiumActive);
-    const regenerateLocked = isFeatureLockedForFreeUser('regenerate_report', isPremiumActive);
+    const shareLocked = showSalesPreview;
+    const regenerateLocked = showSalesPreview;
 
     useEffect(() => {
         if (!routeReportId && !currentReport && !isAnalyzing && !analysisError) {
@@ -125,14 +117,7 @@ export default function ReportScreen() {
             });
             return;
         }
-        try {
-            await Share.share({
-                title: 'RelateIQ Analiz Özeti',
-                message: `Risk: ${report.riskScore}/100\nSebep: ${report.disputeReason}\n\n${report.summary}`,
-            });
-        } catch {
-            // no-op
-        }
+        setShareSignal((current) => current + 1);
     };
 
     const handleRegenerateInAppLanguage = useCallback(async () => {
@@ -357,14 +342,6 @@ export default function ReportScreen() {
                             <GlassCard style={styles.distributionCard}>
                                 <Text style={styles.cardTitle}>{t('report.distribution')}</Text>
                                 <View style={styles.ringsContainer}>
-                                    {isTeaserMode && (
-                                        <PremiumLockOverlay
-                                            feature="full_analysis"
-                                            featureName={t('premium.feature.fullAnalysis')}
-                                            sourceRoute="/report"
-                                            reportId={report.id}
-                                        />
-                                    )}
                                     <View style={styles.ringWrapper}>
                                         <ProgressRing
                                             percentage={report.youPercent}
@@ -392,17 +369,7 @@ export default function ReportScreen() {
                         </Animated.View>
 
                         <Animated.View entering={FadeInUp.delay(420).duration(800)}>
-                            <View style={{ position: 'relative' }}>
-                                {evidenceLocked && (
-                                    <PremiumLockOverlay
-                                        feature="evidence_board"
-                                        featureName={t('premium.feature.evidenceBoard')}
-                                        sourceRoute="/report"
-                                        reportId={report.id}
-                                    />
-                                )}
-                                <EvidenceBoard report={report} />
-                            </View>
+                            <EvidenceBoard report={report} />
                         </Animated.View>
 
                         {/* Çok Boyutlu Duygu Haritası — Spider Chart */}
@@ -412,7 +379,6 @@ export default function ReportScreen() {
                                     <Ionicons name="analytics" size={20} color="#00F0FF" />
                                     <Text style={styles.cardTitle}>{t('report.emotionMap')}</Text>
                                 </View>
-                                {evidenceLocked && <PremiumLockOverlay feature="evidence_board" featureName={t('report.emotionMap')} sourceRoute="/report" reportId={report.id} />}
                                 <View style={{ alignItems: 'center', marginTop: 10 }}>
                                     <SpiderChart data={report.emotionSignals as any} size={260} color="#00F0FF" />
                                 </View>
@@ -426,7 +392,6 @@ export default function ReportScreen() {
                                     <Ionicons name="bulb" size={20} color="#FFD700" />
                                     <Text style={styles.cardTitle}>{t('report.keyInsights')}</Text>
                                 </View>
-                                {evidenceLocked && <PremiumLockOverlay feature="evidence_board" featureName={t('report.keyInsights')} sourceRoute="/report" reportId={report.id} />}
                                 {report.keyInsights.map((insight, i) => (
                                     <View key={i} style={styles.insightRow}>
                                         <View style={styles.insightDot} />
@@ -443,7 +408,6 @@ export default function ReportScreen() {
                                     <Ionicons name="warning" size={20} color="#FF4500" />
                                     <Text style={styles.cardTitle}>{t('report.riskSignals')}</Text>
                                 </View>
-                                {evidenceLocked && <PremiumLockOverlay feature="evidence_board" featureName={t('report.riskSignals')} sourceRoute="/report" reportId={report.id} />}
                                 {report.manipulationFlags.length > 0 ? (
                                     report.manipulationFlags.map((flag, i) => (
                                         <View key={i} style={styles.flagItem}>
@@ -476,7 +440,6 @@ export default function ReportScreen() {
                                     <Ionicons name="flash" size={20} color="#FF007F" />
                                     <Text style={styles.cardTitle}>{t('report.triggerPoints')}</Text>
                                 </View>
-                                {evidenceLocked && <PremiumLockOverlay feature="evidence_board" featureName={t('report.triggerPoints')} sourceRoute="/report" reportId={report.id} />}
                                 {report.triggerPoints.map((point, i) => (
                                     <View key={i} style={styles.insightRow}>
                                         <View style={[styles.insightDot, { backgroundColor: '#FF007F' }]} />
@@ -493,8 +456,6 @@ export default function ReportScreen() {
                                     <Ionicons name="eye" size={20} color="#00F0FF" />
                                     <Text style={styles.cardTitle}>{t('report.dualPerspective')}</Text>
                                 </View>
-                                {evidenceLocked && <PremiumLockOverlay feature="evidence_board" featureName={t('report.dualPerspective')} sourceRoute="/report" reportId={report.id} />}
-
                                 <View style={styles.perspectiveItem}>
                                     <View style={[styles.perspectiveTag, { backgroundColor: 'rgba(0, 240, 255, 0.15)' }]}>
                                         <Text style={[styles.perspectiveTagText, { color: '#00F0FF' }]}>{t('report.dualPerspective.yours')}</Text>
@@ -526,7 +487,6 @@ export default function ReportScreen() {
                                     <Ionicons name="chatbubbles" size={20} color="#9D4EDD" />
                                     <Text style={styles.cardTitle}>{t('report.replyGenerator')}</Text>
                                 </View>
-                                {repliesLocked && <PremiumLockOverlay feature="reply_suggestions" featureName={t('premium.feature.replySuggestions')} sourceRoute="/report" reportId={report.id} />}
                                 <View style={styles.replyTones}>
                                     {report.replies.map((reply) => (
                                         <TouchableOpacity
@@ -571,33 +531,7 @@ export default function ReportScreen() {
                                 title={t('report.btn.patterns')}
                                 icon="repeat"
                                 variant="secondary"
-                                onPress={() => {
-                                    if (patternsLocked) {
-                                        openPaywallForFeature({
-                                            feature: 'pattern_memory',
-                                            sourceRoute: '/report',
-                                            reportId: report.id,
-                                        });
-                                        return;
-                                    }
-                                    router.push('/patterns' as any);
-                                }}
-                            />
-                        </Animated.View>
-                        <Animated.View entering={FadeInUp.delay(1150).duration(800)} style={{ marginTop: 12 }}>
-                            <NeonButton
-                                title={t('report.btn.plan')}
-                                onPress={() => {
-                                    if (guidedRepairLocked) {
-                                        openPaywallForFeature({
-                                            feature: 'guided_repair',
-                                            sourceRoute: '/report',
-                                            reportId: report.id,
-                                        });
-                                        return;
-                                    }
-                                    router.push('/plan' as any);
-                                }}
+                                onPress={() => router.push('/patterns' as any)}
                                 fullWidth
                             />
                         </Animated.View>
@@ -613,61 +547,16 @@ export default function ReportScreen() {
 
                         {/* AI Interactive Chat */}
                         <Animated.View entering={FadeInUp.delay(1200).duration(800)} style={{ marginTop: activeActions.length > 0 ? 4 : 24 }}>
-                            {reportChatLocked && <PremiumLockOverlay feature="report_chat" featureName={t('premium.feature.reportChat')} sourceRoute="/report" reportId={report.id} />}
                             <AiChatBox report={report} />
                         </Animated.View>
 
-                        {/* Live Whisper Roleplay */}
+                        {/* Persona Roleplay (Text Simulator) */}
                         <Animated.View entering={FadeInUp.delay(1250).duration(800)} style={{ marginTop: 16 }}>
                             <TouchableOpacity
                                 style={styles.whisperBtn}
-                                onPress={() => {
-                                    if (roleplayLocked) {
-                                        openPaywallForFeature({
-                                            feature: 'roleplay',
-                                            sourceRoute: '/report',
-                                            reportId: report.id,
-                                        });
-                                    } else {
-                                        setShowWhisper(true);
-                                    }
-                                }}
+                                onPress={() => router.push(`/roleplay?reportId=${report.id}` as any)}
                                 activeOpacity={0.8}
                             >
-                                {roleplayLocked && <PremiumLockOverlay feature="roleplay" featureName={t('premium.feature.roleplay')} sourceRoute="/report" reportId={report.id} />}
-                                <LinearGradient
-                                    colors={['rgba(255, 0, 127, 0.2)', 'rgba(157, 78, 221, 0.2)']}
-                                    start={{ x: 0, y: 0 }}
-                                    end={{ x: 1, y: 1 }}
-                                    style={StyleSheet.absoluteFillObject}
-                                />
-                                <Ionicons name="mic" size={24} color="#FF007F" />
-                                <View style={{ flex: 1 }}>
-                                    <Text style={styles.whisperTitle}>Live Whisper</Text>
-                                    <Text style={styles.whisperDesc}>{t('report.whisper.desc')}</Text>
-                                </View>
-                                <Ionicons name="chevron-forward" size={20} color="#B1A8D9" />
-                            </TouchableOpacity>
-                        </Animated.View>
-
-                        {/* Persona Roleplay (Text Simulator) */}
-                        <Animated.View entering={FadeInUp.delay(1300).duration(800)} style={{ marginTop: 12 }}>
-                            <TouchableOpacity
-                                style={styles.whisperBtn}
-                                onPress={() => {
-                                    if (roleplayLocked) {
-                                        openPaywallForFeature({
-                                            feature: 'roleplay',
-                                            sourceRoute: '/report',
-                                            reportId: report.id,
-                                        });
-                                    } else {
-                                        router.push(`/roleplay?reportId=${report.id}` as any);
-                                    }
-                                }}
-                                activeOpacity={0.8}
-                            >
-                                {roleplayLocked && <PremiumLockOverlay feature="roleplay" featureName={t('premium.feature.roleplay')} sourceRoute="/report" reportId={report.id} />}
                                 <LinearGradient
                                     colors={['rgba(124, 58, 237, 0.2)', 'rgba(0, 240, 255, 0.1)']}
                                     start={{ x: 0, y: 0 }}
@@ -688,17 +577,13 @@ export default function ReportScreen() {
                         {/* Share Story */}
                         <Animated.View entering={FadeInUp.delay(1300).duration(800)} style={{ marginTop: 24, marginBottom: 100 }}>
                             <Text style={{ color: '#B1A8D9', fontSize: 12, fontWeight: '600', letterSpacing: 1.5, textAlign: 'center', marginBottom: 12 }}>{t('report.share')}</Text>
-                            <ShareStoryCard report={report} isPremium={isPremiumActive && !shareLocked} />
+                            <ShareStoryCard report={report} isPremium={isPremiumActive && !shareLocked} shareSignal={shareSignal} />
                         </Animated.View>
                             </>
                         )}
                     </ScrollView>
                 )}
             </SafeAreaView>
-
-            <Modal visible={showWhisper} animationType="slide" presentationStyle="pageSheet">
-                <LiveWhisperSimulator onClose={() => setShowWhisper(false)} />
-            </Modal>
 
             {crmToastMessage && (
                 <Animated.View entering={FadeInDown.duration(220)} style={styles.crmToastWrap}>

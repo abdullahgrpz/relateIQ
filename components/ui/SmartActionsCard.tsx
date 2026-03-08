@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useI18n } from '@/services/i18n';
 import { GlassCard } from './GlassCard';
 
 interface SmartActionsCardProps {
@@ -13,6 +14,8 @@ interface SmartActionsCardProps {
 }
 
 export function SmartActionsCard({ actions, onAddAction, onDismissAction }: SmartActionsCardProps) {
+    const { t } = useI18n();
+
     if (!actions || actions.length === 0) return null;
 
     const getIconInfo = (type: ExtractedAction['type']) => {
@@ -27,11 +30,11 @@ export function SmartActionsCard({ actions, onAddAction, onDismissAction }: Smar
 
     const getTypeLabel = (type: ExtractedAction['type']) => {
         switch (type) {
-            case 'meeting': return 'Toplantı';
-            case 'deadline': return 'Tarih / Deadline';
-            case 'promise': return 'Söz Verilen';
+            case 'meeting': return t('smartActions.type.meeting');
+            case 'deadline': return t('smartActions.type.deadline');
+            case 'promise': return t('smartActions.type.promise');
             case 'todo':
-            default: return 'Görev / To-Do';
+            default: return t('smartActions.type.todo');
         }
     };
 
@@ -41,13 +44,13 @@ export function SmartActionsCard({ actions, onAddAction, onDismissAction }: Smar
                 <View style={styles.header}>
                     <View style={styles.headerTitleWrap}>
                         <Ionicons name="flash" size={18} color="#00F0FF" />
-                        <Text style={styles.headerTitle}>Konuşmadan Çıkarılan Aksiyonlar</Text>
+                        <Text style={styles.headerTitle}>{t('smartActions.title')}</Text>
                     </View>
                     <View style={styles.badge}>
                         <Text style={styles.badgeText}>{actions.length}</Text>
                     </View>
                 </View>
-                <Text style={styles.subtitle}>İş analizinden otomatik tespit edildi, görev listesine ekle:</Text>
+                <Text style={styles.subtitle}>{t('smartActions.subtitle')}</Text>
 
                 <View style={styles.actionsList}>
                     {actions.map((action, index) => {
@@ -85,7 +88,7 @@ export function SmartActionsCard({ actions, onAddAction, onDismissAction }: Smar
                                             onDismissAction(action.id);
                                         }}
                                     >
-                                        <Text style={styles.dismissText}>Yoksay</Text>
+                                        <Text style={styles.dismissText}>{t('smartActions.dismiss')}</Text>
                                     </TouchableOpacity>
 
                                     <TouchableOpacity
@@ -96,7 +99,7 @@ export function SmartActionsCard({ actions, onAddAction, onDismissAction }: Smar
                                         }}
                                     >
                                         <Ionicons name="add" size={16} color="#080414" />
-                                        <Text style={styles.addText}>Görevlere Ekle</Text>
+                                        <Text style={styles.addText}>{t('smartActions.add')}</Text>
                                     </TouchableOpacity>
                                 </View>
 

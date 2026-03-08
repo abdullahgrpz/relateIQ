@@ -39,10 +39,16 @@ export const AppStorage = {
     },
     setItem: async (key: string, value: string): Promise<void> => {
         memoryStorage[key] = value;
-        await writeNative(key, value);
+        const didWrite = await writeNative(key, value);
+        if (!didWrite) {
+            throw new Error(`Native storage write failed for ${key}`);
+        }
     },
     removeItem: async (key: string): Promise<void> => {
         delete memoryStorage[key];
-        await removeNative(key);
+        const didRemove = await removeNative(key);
+        if (!didRemove) {
+            throw new Error(`Native storage remove failed for ${key}`);
+        }
     },
 };

@@ -10,7 +10,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Image as RNImage, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +33,7 @@ export default function ProfileScreen() {
     } = useRelateStore();
     const { t } = useI18n();
     const localeOptions = getLocaleOptions();
+    const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
     const billingStatus = getBillingConfigurationStatus();
     const showTestPremiumCard = billingStatus !== 'ready';
     const relationshipHistory = useMemo(() => analysisHistory.filter((report) => report.mode === 'relationship'), [analysisHistory]);
@@ -46,7 +47,6 @@ export default function ProfileScreen() {
         const items = [
             { icon: 'shield-checkmark-outline', label: t('profile.privacyCenter'), color: '#7CE3D1', action: 'privacy' },
             { icon: 'analytics-outline', label: t('profile.memoryPatterns'), color: '#9FB8FF', action: 'patterns' },
-            { icon: 'trail-sign-outline', label: t('profile.guidedRepair'), color: '#FFD700', action: 'plan' },
             { icon: 'briefcase-outline', label: t('profile.businessWorkspace'), color: '#8CD3FF', action: 'crm' },
             { icon: 'diamond-outline', label: t('profile.upgrade'), color: '#FF007F', isPremium: true, action: 'paywall' },
         ];
@@ -87,15 +87,15 @@ export default function ProfileScreen() {
     // Achievement badges — MY CREATIVE ADDITION
     const badges = useMemo(() => {
         const result: { icon: string; label: string; color: string; unlocked: boolean }[] = [
-            { icon: 'rocket', label: 'İlk Analiz', color: '#00F0FF', unlocked: relationshipHistory.length >= 1 },
-            { icon: 'flame', label: '5 Analiz', color: '#FF007F', unlocked: relationshipHistory.length >= 5 },
-            { icon: 'star', label: '10 Analiz', color: '#FFD700', unlocked: relationshipHistory.length >= 10 },
-            { icon: 'shield-checkmark', label: 'Red Flag Avcısı', color: '#9D4EDD', unlocked: relationshipHistory.some(r => r.manipulationFlags.length >= 3) },
-            { icon: 'heart', label: 'Sağlıklı İlişki', color: '#25D366', unlocked: relationshipHistory.some(r => r.riskScore <= 20) },
-            { icon: 'pulse', label: 'Pattern Takibi', color: '#9FB8FF', unlocked: relationshipHistory.length >= 3 },
+            { icon: 'rocket', label: t('profile.badge.firstAnalysis'), color: '#00F0FF', unlocked: relationshipHistory.length >= 1 },
+            { icon: 'flame', label: t('profile.badge.fiveAnalyses'), color: '#FF007F', unlocked: relationshipHistory.length >= 5 },
+            { icon: 'star', label: t('profile.badge.tenAnalyses'), color: '#FFD700', unlocked: relationshipHistory.length >= 10 },
+            { icon: 'shield-checkmark', label: t('profile.badge.redFlagHunter'), color: '#9D4EDD', unlocked: relationshipHistory.some(r => r.manipulationFlags.length >= 3) },
+            { icon: 'heart', label: t('profile.badge.healthyConnection'), color: '#25D366', unlocked: relationshipHistory.some(r => r.riskScore <= 20) },
+            { icon: 'pulse', label: t('profile.badge.patternTracker'), color: '#9FB8FF', unlocked: relationshipHistory.length >= 3 },
         ];
         return result;
-    }, [relationshipHistory]);
+    }, [relationshipHistory, t]);
 
     const handleMenuItem = (action: string) => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -105,9 +105,6 @@ export default function ProfileScreen() {
                 break;
             case 'patterns':
                 router.push('/patterns' as any);
-                break;
-            case 'plan':
-                router.push('/plan' as any);
                 break;
             case 'crm':
                 router.push('/crm' as any);
@@ -123,12 +120,12 @@ export default function ProfileScreen() {
                 break;
             case 'delete':
                 Alert.alert(
-                    'Tüm Veriler Silinecek',
-                    'Tüm analiz geçmişi, profiller ve ayarlar silinecek. Bu işlem geri alınamaz.',
+                    t('profile.deleteAll.title'),
+                    t('profile.deleteAll.desc'),
                     [
-                        { text: 'İptal', style: 'cancel' },
+                        { text: t('common.cancel'), style: 'cancel' },
                         {
-                            text: 'Sil',
+                            text: t('common.delete'),
                             style: 'destructive',
                             onPress: async () => {
                                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -176,7 +173,7 @@ export default function ProfileScreen() {
                     <View style={styles.avatar}>
                         <RNImage source={require('@/assets/images/relateiq-logo.png')} style={styles.avatarImage} />
                     </View>
-                    <Text style={styles.userName}>Kullanıcı</Text>
+                    <Text style={styles.userName}>{t('profile.userLabel')}</Text>
                     <TouchableOpacity
                         style={[styles.planBadge, isPremiumActive && styles.planBadgePremium]}
                         onPress={() => { if (!isPremiumActive) router.push('/paywall' as any); }}
@@ -266,7 +263,7 @@ export default function ProfileScreen() {
                                         const hasHardware = await LocalAuthentication.hasHardwareAsync();
                                         const isEnrolled = await LocalAuthentication.isEnrolledAsync();
                                         if (!hasHardware || !isEnrolled) {
-                                            Alert.alert('Desteklenmiyor', 'Cihazınızda FaceID/TouchID bulunamadı veya ayarlanmamış.');
+                                            Alert.alert(t('profile.appLockUnsupported.title'), t('profile.appLockUnsupported.desc'));
                                             return;
                                         }
                                     }
@@ -281,25 +278,49 @@ export default function ProfileScreen() {
 
                     <Text style={styles.sectionTitle}>{t('profile.section.language')}</Text>
                     <GlassCard style={[styles.menuCard, { padding: 16, marginBottom: 16 }]}>
-                        <View style={styles.localeGrid}>
-                            {localeOptions.map((option) => {
-                                const isActive = appLocale === option.value;
-                                return (
-                                    <TouchableOpacity
-                                        key={option.value}
-                                        style={[styles.localeChip, isActive && styles.localeChipActive]}
-                                        onPress={() => {
-                                            setAppLocale(option.value);
-                                            Haptics.selectionAsync();
-                                        }}
-                                        activeOpacity={0.85}
-                                    >
-                                        <Text style={[styles.localeNative, isActive && styles.localeNativeActive]}>{option.nativeLabel}</Text>
-                                        <Text style={[styles.localeEnglish, isActive && styles.localeEnglishActive]}>{option.englishLabel}</Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
+                        <TouchableOpacity
+                            style={styles.localePickerTrigger}
+                            onPress={() => setIsLanguageMenuOpen((open) => !open)}
+                            activeOpacity={0.85}
+                        >
+                            <View style={styles.localePickerTextWrap}>
+                                <Text style={styles.localePickerLabel}>{t('profile.languagePicker.label')}</Text>
+                                <Text style={styles.localePickerValue}>
+                                    {localeOptions.find((option) => option.value === appLocale)?.nativeLabel ?? appLocale}
+                                </Text>
+                            </View>
+                            <Ionicons
+                                name={isLanguageMenuOpen ? 'chevron-up' : 'chevron-down'}
+                                size={18}
+                                color="#B1A8D9"
+                            />
+                        </TouchableOpacity>
+                        {isLanguageMenuOpen ? (
+                            <View style={styles.localeMenu}>
+                                {localeOptions.map((option) => {
+                                    const isActive = appLocale === option.value;
+                                    return (
+                                        <TouchableOpacity
+                                            key={option.value}
+                                            style={[styles.localeOptionRow, isActive && styles.localeOptionRowActive]}
+                                            onPress={() => {
+                                                setAppLocale(option.value);
+                                                setIsLanguageMenuOpen(false);
+                                                Haptics.selectionAsync();
+                                            }}
+                                            activeOpacity={0.85}
+                                        >
+                                            <View style={styles.localeOptionTextWrap}>
+                                                <Text style={[styles.localeNative, isActive && styles.localeNativeActive]}>
+                                                    {option.nativeLabel}
+                                                </Text>
+                                            </View>
+                                            {isActive ? <Ionicons name="checkmark-circle" size={18} color="#00F0FF" /> : null}
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        ) : null}
                     </GlassCard>
 
                     {showTestPremiumCard && (
@@ -453,24 +474,48 @@ const styles = StyleSheet.create({
         width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
     },
     menuLabel: { color: '#E0AAFF', fontSize: 15, flex: 1 },
-    localeGrid: {
+    localePickerTrigger: {
         flexDirection: 'row',
-        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 4,
+    },
+    localePickerTextWrap: {
+        gap: 6,
+    },
+    localePickerLabel: {
+        color: '#B1A8D9',
+        fontSize: 12,
+        fontWeight: '600',
+    },
+    localePickerValue: {
+        color: '#FFFFFF',
+        fontSize: 16,
+        fontWeight: '700',
+    },
+    localeMenu: {
+        marginTop: 14,
         gap: 10,
     },
-    localeChip: {
-        minWidth: '30%',
-        paddingVertical: 10,
-        paddingHorizontal: 12,
+    localeOptionRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 12,
+        paddingHorizontal: 14,
         borderRadius: 14,
         borderWidth: 1,
         borderColor: 'rgba(177, 168, 217, 0.12)',
         backgroundColor: 'rgba(255,255,255,0.03)',
-        gap: 2,
+        gap: 12,
     },
-    localeChipActive: {
+    localeOptionRowActive: {
         borderColor: 'rgba(0, 240, 255, 0.42)',
         backgroundColor: 'rgba(0, 240, 255, 0.08)',
+    },
+    localeOptionTextWrap: {
+        flex: 1,
+        gap: 2,
     },
     localeNative: {
         color: '#FFFFFF',

@@ -366,7 +366,11 @@ const getString = (value, label) => {
 };
 
 const getNumber = (value, label, min = 0, max = 100) => {
-  const num = Number(value);
+  const normalized =
+    typeof value === 'string'
+      ? Number.parseFloat((value.replace(',', '.').match(/-?\d+(?:\.\d+)?/) || [])[0] || '')
+      : Number(value);
+  const num = normalized;
   if (!Number.isFinite(num)) {
     throw createError(502, `${label} is missing from model response`);
   }
@@ -448,7 +452,7 @@ const normalizeEmotionSignals = (emotionSignals) => {
 
 const normalizeEvidenceHighlights = (items) => {
   const raw = getArray(items, 'report.evidenceHighlights');
-  if (raw.length < 3) throw createError(502, 'report.evidenceHighlights must contain at least 3 items');
+  if (raw.length === 0) return [];
   return raw.slice(0, 5).map((item, index) => {
     if (!item || typeof item !== 'object') throw createError(502, `report.evidenceHighlights[${index}] is invalid`);
     const speaker = item.speaker === 'you' || item.speaker === 'them' || item.speaker === 'unknown' ? item.speaker : 'unknown';

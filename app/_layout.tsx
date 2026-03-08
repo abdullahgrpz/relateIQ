@@ -14,7 +14,6 @@ import { initializeBilling, refreshBillingStatus } from '@/services/billing';
 import { flushCloudSync, initializeCloudSync, scheduleCloudSync } from '@/services/cloudSync';
 import { extractConversationTextFromShareIntent } from '@/services/whatsappImport';
 import { useRelateStore } from '@/store/useRelateStore';
-import { getWorkingConversationWindow } from '@/utils/conversation';
 
 export const unstable_settings = {
   initialRouteName: '(tabs)',
@@ -100,15 +99,15 @@ function RootLayoutNav() {
           resetShareIntent();
           return;
         }
-        const workingText = getWorkingConversationWindow(importedText).text.trim();
+        const importedConversation = importedText.trim();
         store.setSharedImportNotice({
           source: 'whatsapp_share',
           fileName: sharedFileName,
           importedAt,
-          status: workingText ? 'ready' : 'unreadable',
+          status: importedConversation ? 'ready' : 'unreadable',
         });
-        if (workingText) {
-          store.setConversationText(workingText);
+        if (importedConversation) {
+          store.setConversationText(importedConversation);
         }
         await store.saveToStorage();
       } catch (error) {
@@ -169,7 +168,6 @@ function RootLayoutNav() {
         <Stack.Screen name="crm" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="report" options={{ gestureEnabled: true }} />
         <Stack.Screen name="insights" options={{ gestureEnabled: true }} />
-        <Stack.Screen name="plan" options={{ gestureEnabled: true }} />
         <Stack.Screen name="patterns" options={{ gestureEnabled: true }} />
         <Stack.Screen name="referral" options={{ gestureEnabled: true }} />
         <Stack.Screen name="privacy" options={{ gestureEnabled: true }} />
