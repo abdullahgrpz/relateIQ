@@ -1,9 +1,6 @@
 import { GlassCard } from '@/components/ui/GlassCard';
 import { NeonButton } from '@/components/ui/NeonButton';
 import { useI18n } from '@/services/i18n';
-import { getClientFeatureAccessState, hasPremiumAccess } from '@/services/monetization';
-import { openPaywallForFeature } from '@/services/premiumFlow';
-import { useRelateStore } from '@/store/useRelateStore';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,7 +24,6 @@ const AVATARS = [
 export function RoleplaySetupModal({ visible, onClose }: RoleplaySetupModalProps) {
     const router = useRouter();
     const { t } = useI18n();
-    const { premiumEntitlementStatus, isTestPremiumOverrideEnabled, quota, checkQuota } = useRelateStore();
     const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
     const [topic, setTopic] = useState('');
     const [personaNotes, setPersonaNotes] = useState('');
@@ -38,22 +34,6 @@ export function RoleplaySetupModal({ visible, onClose }: RoleplaySetupModalProps
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
         onClose();
-
-        const accessState = getClientFeatureAccessState('roleplay', {
-            isPremium: hasPremiumAccess({
-                quotaIsPremium: quota.isPremium,
-                entitlementStatus: premiumEntitlementStatus,
-                testPremiumOverride: isTestPremiumOverrideEnabled,
-            }),
-            hasTrialQuota: checkQuota(),
-        });
-
-        if (accessState !== 'allowed') {
-            setTimeout(() => {
-                openPaywallForFeature({ feature: 'roleplay', sourceRoute: '/' });
-            }, 180);
-            return;
-        }
 
         // Let the modal close animation finish before routing
         setTimeout(() => {

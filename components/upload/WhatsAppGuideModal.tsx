@@ -310,21 +310,51 @@ export default function WhatsAppGuideModal({ visible, onClose, onTextExtracted }
 
     const openWhatsApp = async () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        const candidates = Platform.OS === 'android'
-            ? [
-                'whatsapp://send?text=',
-                'intent://send/#Intent;scheme=whatsapp;package=com.whatsapp;end',
-                'https://wa.me/',
-            ]
-            : ['whatsapp://app', 'whatsapp://send?text=', 'https://wa.me/'];
-
-        for (const candidate of candidates) {
+        const openCandidate = async (candidate: string, shouldCheck = true) => {
+            if (shouldCheck) {
+                try {
+                    const canOpen = await Linking.canOpenURL(candidate);
+                    if (!canOpen) return false;
+                } catch {
+                    return false;
+                }
+            }
             try {
                 await Linking.openURL(candidate);
-                return;
+                return true;
             } catch {
-                continue;
+                return false;
             }
+        };
+
+        const appCandidates =
+            Platform.OS === 'android'
+                ? [
+                    { url: 'whatsapp://', check: false },
+                    { url: 'whatsapp://app', check: false },
+                    { url: 'intent://#Intent;scheme=whatsapp;package=com.whatsapp;end', check: false },
+                  ]
+                : [
+                    { url: 'whatsapp://', check: true },
+                    { url: 'whatsapp://app', check: true },
+                  ];
+
+        for (const candidate of appCandidates) {
+            const opened = await openCandidate(candidate.url, candidate.check);
+            if (opened) return;
+        }
+
+        const storeCandidates =
+            Platform.OS === 'android'
+                ? [
+                    { url: 'market://details?id=com.whatsapp', check: false },
+                    { url: 'https://play.google.com/store/apps/details?id=com.whatsapp', check: false },
+                  ]
+                : [{ url: 'https://apps.apple.com/app/whatsapp-messenger/id310633997', check: false }];
+
+        for (const candidate of storeCandidates) {
+            const opened = await openCandidate(candidate.url, candidate.check);
+            if (opened) return;
         }
 
         Alert.alert(t('waGuide.error.appTitle'), t('waGuide.error.appDesc'));

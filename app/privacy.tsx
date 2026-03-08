@@ -1,5 +1,6 @@
 import { GlassCard } from '@/components/ui/GlassCard';
 import { isFirebaseConfigured } from '@/services/firebase';
+import { useI18n } from '@/services/i18n';
 import { buildLocalPrivacyExport, clearCloudMetadata } from '@/services/privacy';
 import { useRelateStore } from '@/store/useRelateStore';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,29 +20,9 @@ import {
     View,
 } from 'react-native';
 
-const dataPillars = [
-    {
-        icon: 'phone-portrait-outline',
-        title: 'Telefonda Saklananlar',
-        lines: ['Analiz geçmişi', 'Tam raporlar', 'Profil ve notlar', 'Yerel ayarlar ve check-in verileri'],
-        accent: '#7CE3D1',
-    },
-    {
-        icon: 'server-outline',
-        title: 'İşleme İçin Gönderilenler',
-        lines: ['Yap dediğinde konuşma metni', 'OCR için ekran görüntüsü içeriği', 'Transkripsiyon için ses dosyası'],
-        accent: '#F78FB3',
-    },
-    {
-        icon: 'cloud-outline',
-        title: 'Firebase Metadata',
-        lines: ['Anonim kullanıcı kimliği', 'Kota ve premium durumu', 'Cihaz kaydı', 'Toplam analiz/profil sayısı'],
-        accent: '#F2C879',
-    },
-];
-
 export default function PrivacyScreen() {
     const router = useRouter();
+    const { t } = useI18n();
     const {
         analysisHistory,
         profiles,
@@ -59,38 +40,76 @@ export default function PrivacyScreen() {
         hasCurrentReport: Boolean(currentReport),
     }), [analysisHistory.length, currentReport, profiles.length]);
 
+    const dataPillars = useMemo(
+        () => [
+            {
+                icon: 'phone-portrait-outline',
+                title: t('privacy.pillar.local.title'),
+                lines: [
+                    t('privacy.pillar.local.line1'),
+                    t('privacy.pillar.local.line2'),
+                    t('privacy.pillar.local.line3'),
+                    t('privacy.pillar.local.line4'),
+                ],
+                accent: '#7CE3D1',
+            },
+            {
+                icon: 'server-outline',
+                title: t('privacy.pillar.processing.title'),
+                lines: [
+                    t('privacy.pillar.processing.line1'),
+                    t('privacy.pillar.processing.line2'),
+                    t('privacy.pillar.processing.line3'),
+                ],
+                accent: '#F78FB3',
+            },
+            {
+                icon: 'cloud-outline',
+                title: t('privacy.pillar.firebase.title'),
+                lines: [
+                    t('privacy.pillar.firebase.line1'),
+                    t('privacy.pillar.firebase.line2'),
+                    t('privacy.pillar.firebase.line3'),
+                    t('privacy.pillar.firebase.line4'),
+                ],
+                accent: '#F2C879',
+            },
+        ],
+        [t]
+    );
+
     const handleExport = async () => {
         try {
             Haptics.selectionAsync();
             const payload = buildLocalPrivacyExport();
             await Share.share({
-                title: 'RelateIQ Yerel Veri Dışa Aktarımı',
+                title: t('privacy.export.shareTitle'),
                 message: JSON.stringify(payload, null, 2),
             });
         } catch (error: any) {
-            Alert.alert('Dışa Aktarım Başarısız', error?.message ?? 'Veri dışarı aktarılamadı.');
+            Alert.alert(t('privacy.export.errorTitle'), error?.message ?? t('privacy.export.errorDesc'));
         }
     };
 
     const handleClearCloud = () => {
         Alert.alert(
-            'Bulut Metadata Temizlensin mi?',
-            'Önce Metadata Sync kapatılacak, sonra Firestore tarafındaki anonim metadata kaydı silinecek. Sen yeniden açana kadar Firebase tarafına yeni kayıt yazılmayacak.',
+            t('privacy.clearCloud.confirmTitle'),
+            t('privacy.clearCloud.confirmDesc'),
             [
-                { text: 'İptal', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Temizle',
+                    text: t('privacy.clearCloud.confirmCta'),
                     style: 'destructive',
                     onPress: async () => {
                         try {
                             await clearCloudMetadata();
                             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                             Alert.alert(
-                                'Temizlendi',
-                                'Buluttaki metadata kaydı silindi ve Metadata Sync kapatıldı. Yeniden açana kadar Firebase tarafına yeni metadata yazılmaz.'
+                                t('privacy.clearCloud.successTitle'),
+                                t('privacy.clearCloud.successDesc')
                             );
                         } catch (error: any) {
-                            Alert.alert('Temizlenemedi', error?.message ?? 'Bulut metadata silinemedi.');
+                            Alert.alert(t('privacy.clearCloud.errorTitle'), error?.message ?? t('privacy.clearCloud.errorDesc'));
                         }
                     },
                 },
@@ -100,12 +119,12 @@ export default function PrivacyScreen() {
 
     const handleDeleteAll = () => {
         Alert.alert(
-            'Tüm Veriler Silinecek',
-            'Telefonundaki analiz geçmişi, profiller ve ayarlar geri dönüşsüz silinecek.',
+            t('privacy.deleteAll.confirmTitle'),
+            t('privacy.deleteAll.confirmDesc'),
             [
-                { text: 'İptal', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Sil',
+                    text: t('common.delete'),
                     style: 'destructive',
                     onPress: async () => {
                         await resetAppState();
@@ -125,24 +144,24 @@ export default function PrivacyScreen() {
                         <Ionicons name="chevron-back" size={24} color="#F4F7FB" />
                     </TouchableOpacity>
                     <View style={styles.headerTextWrap}>
-                        <Text style={styles.headerTitle}>Privacy Center</Text>
-                        <Text style={styles.headerSubtitle}>Verinin nereye gittiğini ve nasıl tutulduğunu kontrol et</Text>
+                        <Text style={styles.headerTitle}>{t('privacy.title')}</Text>
+                        <Text style={styles.headerSubtitle}>{t('privacy.subtitle')}</Text>
                     </View>
                     <View style={styles.headerSpacer} />
                 </View>
 
                 <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
                     <GlassCard style={styles.heroCard}>
-                        <Text style={styles.heroEyebrow}>LOCAL-FIRST MİMARİ</Text>
-                        <Text style={styles.heroTitle}>Kalıcı kullanıcı verisi telefonda tutulur.</Text>
+                        <Text style={styles.heroEyebrow}>{t('privacy.hero.eyebrow')}</Text>
+                        <Text style={styles.heroTitle}>{t('privacy.hero.title')}</Text>
                         <Text style={styles.heroText}>
-                            Analiz başlattığında konuşma metni, ekran görüntüsü veya ses dosyası işleme için sunucuya gider. Private Mode yalnızca kalıcı geçmiş yazımını kapatır; Metadata Sync yalnızca Firebase metadata yazımını yönetir.
+                            {t('privacy.hero.text')}
                         </Text>
                     </GlassCard>
 
                     <View style={styles.pillarGrid}>
-                        {dataPillars.map((pillar) => (
-                            <GlassCard key={pillar.title} style={styles.pillarCard}>
+                        {dataPillars.map((pillar, index) => (
+                            <GlassCard key={pillar.title} style={[styles.pillarCard, index === dataPillars.length - 1 && styles.pillarCardWide]}>
                                 <View style={[styles.pillarIcon, { backgroundColor: `${pillar.accent}18` }]}>
                                     <Ionicons name={pillar.icon as any} size={20} color={pillar.accent} />
                                 </View>
@@ -155,19 +174,23 @@ export default function PrivacyScreen() {
                     </View>
 
                     <GlassCard style={styles.statusCard}>
-                        <Text style={styles.sectionLabel}>MEVCUT DURUM</Text>
+                        <Text style={styles.sectionLabel}>{t('privacy.section.status')}</Text>
                         <View style={styles.statusGrid}>
                             <View style={styles.statusItem}>
                                 <Text style={styles.statusValue}>{deviceSummary.analysisCount}</Text>
-                                <Text style={styles.statusText}>Yerel analiz</Text>
+                                <Text style={styles.statusText}>{t('privacy.status.localAnalyses')}</Text>
                             </View>
                             <View style={styles.statusItem}>
                                 <Text style={styles.statusValue}>{deviceSummary.profileCount}</Text>
-                                <Text style={styles.statusText}>Yerel profil</Text>
+                                <Text style={styles.statusText}>{t('privacy.status.localProfiles')}</Text>
                             </View>
                             <View style={styles.statusItem}>
-                                <Text style={styles.statusValue}>{deviceSummary.hasCurrentReport ? 'Var' : 'Yok'}</Text>
-                                <Text style={styles.statusText}>Açık rapor</Text>
+                                <Text style={styles.statusValue}>
+                                    {deviceSummary.hasCurrentReport
+                                        ? t('privacy.status.openReport.present')
+                                        : t('privacy.status.openReport.absent')}
+                                </Text>
+                                <Text style={styles.statusText}>{t('privacy.status.openReport')}</Text>
                             </View>
                         </View>
                         <View style={styles.cloudBadge}>
@@ -179,20 +202,20 @@ export default function PrivacyScreen() {
                             <Text style={styles.cloudBadgeText}>
                                 {isFirebaseConfigured()
                                     ? isCloudSyncEnabled
-                                        ? 'Firebase metadata sync açık'
-                                        : 'Firebase bağlı, metadata sync kapalı'
-                                    : 'Firebase bağlı değil'}
+                                        ? t('privacy.cloud.syncOn')
+                                        : t('privacy.cloud.syncOff')
+                                    : t('privacy.cloud.disabled')}
                             </Text>
                         </View>
                     </GlassCard>
 
                     <GlassCard style={styles.toggleCard}>
-                        <Text style={styles.sectionLabel}>KONTROLLER</Text>
+                        <Text style={styles.sectionLabel}>{t('privacy.section.controls')}</Text>
 
                         <View style={styles.toggleRow}>
                             <View style={styles.toggleCopy}>
-                                <Text style={styles.toggleTitle}>Private Mode</Text>
-                                <Text style={styles.toggleDesc}>Yeni analizler kalıcı geçmişe yazılmaz. İçerik analiz için yine sunucuya gönderilir.</Text>
+                                <Text style={styles.toggleTitle}>{t('privacy.control.privateMode.title')}</Text>
+                                <Text style={styles.toggleDesc}>{t('privacy.control.privateMode.desc')}</Text>
                             </View>
                             <Switch
                                 value={isPrivateMode}
@@ -206,8 +229,8 @@ export default function PrivacyScreen() {
 
                         <View style={styles.toggleRow}>
                             <View style={styles.toggleCopy}>
-                                <Text style={styles.toggleTitle}>Metadata Sync</Text>
-                                <Text style={styles.toggleDesc}>Yalnızca Firebase üzerindeki operasyonel metadata yazımını açıp kapatır. Analiz işleme akışını değiştirmez.</Text>
+                                <Text style={styles.toggleTitle}>{t('privacy.control.metadataSync.title')}</Text>
+                                <Text style={styles.toggleDesc}>{t('privacy.control.metadataSync.desc')}</Text>
                             </View>
                             <Switch
                                 value={isCloudSyncEnabled}
@@ -221,17 +244,17 @@ export default function PrivacyScreen() {
                     <View style={styles.actions}>
                         <TouchableOpacity style={styles.primaryAction} onPress={handleExport}>
                             <Ionicons name="download-outline" size={18} color="#08111B" />
-                            <Text style={styles.primaryActionText}>Yerel Veriyi Dışa Aktar</Text>
+                            <Text style={styles.primaryActionText}>{t('privacy.action.export')}</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity style={styles.secondaryAction} onPress={handleClearCloud}>
                             <Ionicons name="cloud-offline-outline" size={18} color="#F2C879" />
-                            <Text style={styles.secondaryActionText}>Bulut Metadata Kaydını Temizle</Text>
+                            <Text style={styles.secondaryActionText}>{t('privacy.action.clearCloud')}</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity style={styles.dangerAction} onPress={handleDeleteAll}>
                             <Ionicons name="trash-outline" size={18} color="#FF8F8F" />
-                            <Text style={styles.dangerActionText}>Telefondaki Tüm Verileri Sil</Text>
+                            <Text style={styles.dangerActionText}>{t('privacy.action.deleteAll')}</Text>
                         </TouchableOpacity>
                     </View>
                 </ScrollView>
@@ -283,14 +306,14 @@ const styles = StyleSheet.create({
     },
     content: {
         paddingHorizontal: 20,
-        paddingBottom: 40,
-        gap: 16,
+        paddingBottom: 28,
+        gap: 12,
     },
     heroCard: {
         backgroundColor: 'rgba(8, 19, 28, 0.96)',
         borderColor: 'rgba(124, 227, 209, 0.18)',
-        padding: 20,
-        gap: 8,
+        padding: 16,
+        gap: 6,
     },
     heroEyebrow: {
         color: '#7CE3D1',
@@ -300,47 +323,53 @@ const styles = StyleSheet.create({
     },
     heroTitle: {
         color: '#F4F7FB',
-        fontSize: 21,
-        lineHeight: 29,
+        fontSize: 19,
+        lineHeight: 26,
         fontWeight: '800',
     },
     heroText: {
         color: '#B9C6D6',
-        fontSize: 13,
-        lineHeight: 20,
+        fontSize: 12,
+        lineHeight: 18,
     },
     pillarGrid: {
-        gap: 12,
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 10,
     },
     pillarCard: {
+        width: '48.5%',
         backgroundColor: 'rgba(10, 20, 30, 0.95)',
         borderColor: 'rgba(177, 168, 217, 0.12)',
-        padding: 18,
-        gap: 6,
+        padding: 14,
+        gap: 4,
+    },
+    pillarCardWide: {
+        width: '100%',
     },
     pillarIcon: {
-        width: 42,
-        height: 42,
-        borderRadius: 14,
+        width: 36,
+        height: 36,
+        borderRadius: 12,
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 8,
+        marginBottom: 4,
     },
     pillarTitle: {
         color: '#F4F7FB',
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: '700',
     },
     pillarLine: {
         color: '#B9C6D6',
-        fontSize: 13,
-        lineHeight: 19,
+        fontSize: 12,
+        lineHeight: 17,
     },
     statusCard: {
         backgroundColor: 'rgba(10, 20, 30, 0.95)',
         borderColor: 'rgba(177, 168, 217, 0.12)',
-        padding: 18,
-        gap: 14,
+        padding: 14,
+        gap: 10,
     },
     sectionLabel: {
         color: '#8CA0BA',
@@ -355,8 +384,8 @@ const styles = StyleSheet.create({
     statusItem: {
         flex: 1,
         borderRadius: 16,
-        paddingVertical: 16,
-        paddingHorizontal: 12,
+        paddingVertical: 12,
+        paddingHorizontal: 10,
         backgroundColor: 'rgba(17, 34, 48, 0.94)',
         alignItems: 'center',
         gap: 4,
@@ -375,8 +404,8 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        paddingVertical: 12,
-        paddingHorizontal: 14,
+        paddingVertical: 10,
+        paddingHorizontal: 12,
         borderRadius: 14,
         backgroundColor: 'rgba(17, 34, 48, 0.94)',
     },
@@ -388,8 +417,8 @@ const styles = StyleSheet.create({
     toggleCard: {
         backgroundColor: 'rgba(10, 20, 30, 0.95)',
         borderColor: 'rgba(177, 168, 217, 0.12)',
-        padding: 18,
-        gap: 12,
+        padding: 14,
+        gap: 10,
     },
     toggleRow: {
         flexDirection: 'row',
@@ -407,24 +436,24 @@ const styles = StyleSheet.create({
     },
     toggleDesc: {
         color: '#8CA0BA',
-        fontSize: 12,
-        lineHeight: 18,
+        fontSize: 11,
+        lineHeight: 16,
     },
     toggleDivider: {
         height: 1,
         backgroundColor: 'rgba(177, 168, 217, 0.08)',
     },
     actions: {
-        gap: 12,
-        paddingBottom: 12,
+        gap: 10,
+        paddingBottom: 8,
     },
     primaryAction: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        height: 52,
-        borderRadius: 18,
+        height: 48,
+        borderRadius: 16,
         backgroundColor: '#7CE3D1',
     },
     primaryActionText: {
@@ -437,8 +466,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        height: 50,
-        borderRadius: 18,
+        height: 46,
+        borderRadius: 16,
         backgroundColor: 'rgba(17, 34, 48, 0.94)',
         borderWidth: 1,
         borderColor: 'rgba(242, 200, 121, 0.2)',
@@ -453,8 +482,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 8,
-        height: 50,
-        borderRadius: 18,
+        height: 46,
+        borderRadius: 16,
         backgroundColor: 'rgba(255, 143, 143, 0.08)',
         borderWidth: 1,
         borderColor: 'rgba(255, 143, 143, 0.18)',

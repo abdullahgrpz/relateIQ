@@ -82,7 +82,7 @@ export default function RoleplayScreen() {
 
     const selectedRelationshipProfile = useMemo(() => {
         if (!selectedProfileId) return null;
-        return profiles.find((profile) => profile.id === selectedProfileId && profile.type === 'relationship') ?? null;
+        return profiles.find((profile) => profile.id === selectedProfileId) ?? null;
     }, [profiles, selectedProfileId]);
 
     const referenceReport = useMemo(() => {
@@ -130,17 +130,6 @@ export default function RoleplayScreen() {
     );
 
     useEffect(() => {
-        if (!isPremiumActive) {
-            openPaywallForFeature({
-                feature: 'roleplay',
-                sourceRoute: routeReportId ? '/report' : '/',
-                reportId: routeReportId,
-            });
-            router.back();
-        }
-    }, [isPremiumActive, routeReportId, router]);
-
-    useEffect(() => {
         const timer = setTimeout(() => {
             listRef.current?.scrollToEnd({ animated: true });
         }, 90);
@@ -154,10 +143,24 @@ export default function RoleplayScreen() {
         ],
         [isTyping, messages]
     );
+    const userMessageCount = useMemo(
+        () => messages.filter((message) => message.sender === 'user').length,
+        [messages]
+    );
 
     const handleSend = async () => {
         const fullMessage = inputTextRef.current.trim();
-        if (!fullMessage || isTyping || !isPremiumActive) return;
+        if (!fullMessage || isTyping) return;
+
+        if (!isPremiumActive && userMessageCount >= 1) {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            openPaywallForFeature({
+                feature: 'roleplay',
+                sourceRoute: '/roleplay',
+                reportId: routeReportId,
+            });
+            return;
+        }
 
         const userMessage: ChatMessage = {
             id: `user-${Date.now()}`,

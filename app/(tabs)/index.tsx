@@ -2,6 +2,7 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { RoleplaySetupModal } from '@/components/ui/RoleplaySetupModal';
 import { useI18n } from '@/services/i18n';
 import { hasPremiumAccess } from '@/services/monetization';
+import { trackEvent } from '@/services/telemetry';
 import { useRelateStore } from '@/store/useRelateStore';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -26,7 +27,7 @@ export default function HomeScreen() {
         [analysisHistory]
     );
     const relationshipProfiles = useMemo(
-        () => profiles.filter((profile) => profile.type === 'relationship'),
+        () => profiles,
         [profiles]
     );
     const lastRelationshipReport = relationshipHistory[0] ?? null;
@@ -35,10 +36,28 @@ export default function HomeScreen() {
         entitlementStatus: premiumEntitlementStatus,
         testPremiumOverride: isTestPremiumOverrideEnabled,
     });
-    const remainingAnalyses = isPremiumActive ? '∞' : String(Math.max(0, quota.dailyLimit - quota.usedToday));
+    const isPreviewOnlyPlan = !isPremiumActive && quota.dailyLimit === 0;
+    const remainingAnalyses = isPremiumActive
+        ? '∞'
+        : isPreviewOnlyPlan
+            ? t('quota.previewShort')
+            : String(Math.max(0, quota.dailyLimit - quota.usedToday));
+    const curiosityHooks = useMemo(
+        () => [
+            { icon: 'heart-circle-outline', title: t('home.hook.affection.title'), subtitle: t('home.hook.affection.sub') },
+            { icon: 'shield-half-outline', title: t('home.hook.trust.title'), subtitle: t('home.hook.trust.sub') },
+            { icon: 'pulse-outline', title: t('home.hook.risk.title'), subtitle: t('home.hook.risk.sub') },
+        ],
+        [t]
+    );
 
-    const navigateTo = (path: string) => {
+    const navigateTo = (path: string, source?: string) => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        if (path === '/upload-relationship') {
+            void trackEvent('home_cta_click', {
+                source: source ?? 'home',
+            });
+        }
         router.push(path as any);
     };
 
@@ -108,13 +127,20 @@ export default function HomeScreen() {
                             </View>
                             <View style={styles.quickDivider} />
                             <View style={styles.quickStat}>
-                                <Text style={styles.quickStatValue}>{remainingAnalyses}</Text>
+                                <Text style={[styles.quickStatValue, isPreviewOnlyPlan && styles.quickStatValueCompact]}>
+                                    {remainingAnalyses}
+                                </Text>
                                 <Text style={styles.quickStatLabel}>{t('home.stat.remaining')}</Text>
                             </View>
                         </View>
 
-                        <TouchableOpacity activeOpacity={0.88} style={styles.primaryButton} onPress={() => navigateTo('/upload')}>
-                            <LinearGradient colors={['#7C3AED', '#EC4899']} style={StyleSheet.absoluteFillObject} />
+                        <TouchableOpacity activeOpacity={0.88} style={styles.primaryButton} onPress={() => navigateTo('/upload-relationship', 'home_primary')}>
+                            <LinearGradient
+                                colors={['#FF4FBF', '#D14DFF', '#7C3AED']}
+                                start={{ x: 0, y: 0.2 }}
+                                end={{ x: 1, y: 0.8 }}
+                                style={StyleSheet.absoluteFillObject}
+                            />
                             <Ionicons name="arrow-up-circle-outline" size={18} color="#FFFFFF" />
                             <Text style={styles.primaryButtonText}>{t('home.action.analyze')}</Text>
                         </TouchableOpacity>
@@ -124,7 +150,7 @@ export default function HomeScreen() {
                                 <Ionicons name="pulse-outline" size={18} color="#9FB8FF" />
                                 <Text style={styles.secondaryButtonText}>{t('home.action.memory')}</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.secondaryButton} activeOpacity={0.85} onPress={() => setShowRoleplayModal(true)}>
+                            <TouchableOpacity style={[styles.secondaryButton, styles.secondaryButtonAccent]} activeOpacity={0.85} onPress={() => setShowRoleplayModal(true)}>
                                 <Ionicons name="chatbubbles-outline" size={18} color="#00F0FF" />
                                 <Text style={styles.secondaryButtonText}>{t('home.action.practice')}</Text>
                             </TouchableOpacity>
@@ -184,7 +210,18 @@ export default function HomeScreen() {
                             <Text style={[styles.heroDescription, { textAlign: 'center', marginTop: 8 }]}>
                                 {t('home.empty.description')}
                             </Text>
-                            <TouchableOpacity activeOpacity={0.85} onPress={() => navigateTo('/upload')} style={[styles.primaryButton, { height: 48, marginTop: 20, width: '100%', borderRadius: 16 }]}>
+                            <View style={styles.hookGrid}>
+                                {curiosityHooks.map((hook) => (
+                                    <View key={hook.title} style={styles.hookCard}>
+                                        <Ionicons name={hook.icon as any} size={16} color="#FFB4E8" />
+                                        <View style={styles.hookTextWrap}>
+                                            <Text style={styles.hookTitle}>{hook.title}</Text>
+                                            <Text style={styles.hookSubtitle}>{hook.subtitle}</Text>
+                                        </View>
+                                    </View>
+                                ))}
+                            </View>
+                            <TouchableOpacity activeOpacity={0.85} onPress={() => navigateTo('/upload-relationship', 'home_empty')} style={[styles.primaryButton, { height: 48, marginTop: 20, width: '100%', borderRadius: 16 }]}>
                                 <LinearGradient colors={['rgba(201, 143, 255, 0.15)', 'rgba(201, 143, 255, 0.05)']} style={StyleSheet.absoluteFillObject} />
                                 <Ionicons name="add-circle-outline" size={20} color="#C79DFF" />
                                 <Text style={[styles.primaryButtonText, { color: '#C79DFF', fontSize: 15 }]}>{t('home.empty.cta')}</Text>
@@ -299,6 +336,37 @@ const styles = StyleSheet.create({
         fontSize: 14,
         lineHeight: 21,
     },
+    hookGrid: {
+        marginTop: 14,
+        width: '100%',
+        gap: 8,
+    },
+    hookCard: {
+        width: '100%',
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 180, 232, 0.22)',
+        backgroundColor: 'rgba(255, 180, 232, 0.09)',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    hookTextWrap: {
+        flex: 1,
+        gap: 2,
+    },
+    hookTitle: {
+        color: '#FEE9F8',
+        fontSize: 13,
+        fontWeight: '700',
+    },
+    hookSubtitle: {
+        color: '#DDBBDE',
+        fontSize: 11,
+        lineHeight: 16,
+    },
     primaryCard: {
         backgroundColor: 'rgba(29, 10, 53, 0.86)',
         borderColor: 'rgba(201, 143, 255, 0.18)',
@@ -318,6 +386,11 @@ const styles = StyleSheet.create({
         fontSize: 22,
         fontWeight: '800',
     },
+    quickStatValueCompact: {
+        fontSize: 13,
+        lineHeight: 16,
+        textAlign: 'center',
+    },
     quickStatLabel: {
         color: '#CCB5F1',
         fontSize: 11,
@@ -336,6 +409,11 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 10,
+        shadowColor: '#FF4FBF',
+        shadowOffset: { width: 0, height: 9 },
+        shadowOpacity: 0.28,
+        shadowRadius: 16,
+        elevation: 10,
     },
     primaryButtonText: {
         color: '#FFFFFF',
@@ -356,6 +434,10 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
+    },
+    secondaryButtonAccent: {
+        borderColor: 'rgba(255, 148, 214, 0.34)',
+        backgroundColor: 'rgba(255, 125, 225, 0.12)',
     },
     secondaryButtonText: {
         color: '#F1D7FF',

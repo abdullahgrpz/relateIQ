@@ -6,7 +6,8 @@ import WhatsAppGuideModal from '@/components/upload/WhatsAppGuideModal';
 import { useI18n } from '@/services/i18n';
 import { hasPremiumAccess } from '@/services/monetization';
 import { openPaywallForFeature } from '@/services/premiumFlow';
-import { useRelateStore } from '@/store/useRelateStore';
+import { trackEvent } from '@/services/telemetry';
+import { RelationshipType, useRelateStore } from '@/store/useRelateStore';
 import {
     getWorkingConversationWindow,
     inferConversationParticipants,
@@ -18,19 +19,26 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type PlatformType = 'whatsapp' | 'telegram' | 'sms' | 'email';
+type PlatformType = 'whatsapp' | 'telegram' | 'sms';
 
 const platforms: { key: PlatformType; labelKey: string; icon: string; color: string }[] = [
     { key: 'whatsapp', labelKey: 'uploadWs.platform.whatsapp', icon: 'logo-whatsapp', color: '#25D366' },
     { key: 'telegram', labelKey: 'uploadWs.platform.telegram', icon: 'paper-plane', color: '#0088cc' },
     { key: 'sms', labelKey: 'uploadWs.platform.sms', icon: 'chatbubble', color: '#FF9900' },
-    { key: 'email', labelKey: 'uploadWs.platform.email', icon: 'mail', color: '#FF007F' },
+];
+
+const relationshipTypeKeys: { key: RelationshipType; labelKey: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+    { key: 'es_sevgili', labelKey: 'relationshipType.es_sevgili', icon: 'heart' },
+    { key: 'arkadas', labelKey: 'relationshipType.arkadas', icon: 'chatbubbles' },
+    { key: 'aile', labelKey: 'relationshipType.aile', icon: 'home' },
+    { key: 'is', labelKey: 'relationshipType.is', icon: 'briefcase' },
+    { key: 'diger', labelKey: 'relationshipType.diger', icon: 'ellipsis-horizontal-circle' },
 ];
 
 const analysisTypeKeys = [
@@ -71,6 +79,9 @@ const detectOtherPartyNameFromOcrText = (ocrText: string): string | null => {
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 };
 
+const normalizeParticipant = (value?: string | null): string =>
+    String(value ?? '').trim().toLocaleLowerCase('tr-TR');
+
 export const UploadWorkspace = () => {
     const { t } = useI18n();
     const router = useRouter();
@@ -78,6 +89,9 @@ export const UploadWorkspace = () => {
     const [ocrProgressText, setOcrProgressText] = useState('');
     const [clipboardText, setClipboardText] = useState('');
     const [isWhatsAppModalVisible, setIsWhatsAppModalVisible] = useState(false);
+    const [isLaunchingAnalysis, setIsLaunchingAnalysis] = useState(false);
+    const [allowShareImportOverlay, setAllowShareImportOverlay] = useState(true);
+    const [quickProfileName, setQuickProfileName] = useState('');
 
     const {
         platform,
@@ -92,21 +106,26 @@ export const UploadWorkspace = () => {
         setUserName,
         otherPartyName,
         setOtherPartyName,
+        selectedRelationshipType,
+        setSelectedRelationshipType,
         clearWorkspaceDraft,
+        startAnalysis,
         resetAnalysis,
-        checkQuota,
         resetQuotaIfNewDay,
         showQuotaModal,
         setShowQuotaModal,
         quota,
         selectedProfileId,
+        setSelectedProfile,
         profiles,
+        addProfile,
         premiumEntitlementStatus,
         isTestPremiumOverrideEnabled,
         sharedImportNotice,
         clearSharedImportNotice,
     } = useRelateStore();
     const autoAppliedParticipantsRef = useRef<string>('');
+    const analyzeLaunchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const isPremiumActive = hasPremiumAccess({
         quotaIsPremium: quota.isPremium,
         entitlementStatus: premiumEntitlementStatus,
@@ -133,8 +152,17 @@ export const UploadWorkspace = () => {
 
     const selectedRelationshipProfile = useMemo(() => {
         if (!selectedProfileId) return null;
-        return profiles.find((p) => p.id === selectedProfileId && p.type === 'relationship') ?? null;
+        return profiles.find((p) => p.id === selectedProfileId) ?? null;
     }, [profiles, selectedProfileId]);
+    const activeRelationshipType = selectedRelationshipType;
+    const sortedProfiles = useMemo(
+        () => [...profiles].sort((left, right) => (right.lastAnalysis ?? '').localeCompare(left.lastAnalysis ?? '')),
+        [profiles]
+    );
+    const typeScopedProfiles = useMemo(
+        () => sortedProfiles.filter((profile) => profile.relationshipType === selectedRelationshipType),
+        [selectedRelationshipType, sortedProfiles]
+    );
 
     const participantInference = useMemo(() => {
         if (platform !== 'whatsapp' || !workingConversation.sourceText.trim()) return null;
@@ -164,6 +192,52 @@ export const UploadWorkspace = () => {
         userName,
     ]);
     const isShareImportProcessing = sharedImportNotice?.status === 'processing';
+    const showShareImportOverlay = isShareImportProcessing && allowShareImportOverlay;
+    const hasLockedCounterparty = Boolean(selectedRelationshipProfile);
+    const showConversationValidator = Boolean(
+        !hasLockedCounterparty &&
+        conversationSummary &&
+        participantInference &&
+        participantInference.confidence !== 'high' &&
+        (conversationSummary.unknownCount > 0 || conversationSummary.labeledLineRatio < 0.9)
+    );
+    const showParticipantCard = Boolean(
+        !hasLockedCounterparty &&
+        participantInference &&
+        participantInference.confidence !== 'high'
+    );
+    const canAnalyze = Boolean(
+        conversationText.trim().length > 20 &&
+        selectedProfileId &&
+        activeRelationshipType &&
+        !isLaunchingAnalysis
+    );
+
+    useEffect(() => {
+        return () => {
+            if (analyzeLaunchTimerRef.current) {
+                clearTimeout(analyzeLaunchTimerRef.current);
+                analyzeLaunchTimerRef.current = null;
+            }
+        };
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            return () => {
+                if (analyzeLaunchTimerRef.current) {
+                    clearTimeout(analyzeLaunchTimerRef.current);
+                    analyzeLaunchTimerRef.current = null;
+                }
+                setIsLaunchingAnalysis(false);
+                setIsOcrLoading(false);
+                setOcrProgressText('');
+                setIsWhatsAppModalVisible(false);
+                setAllowShareImportOverlay(false);
+                setShowQuotaModal(false);
+            };
+        }, [setShowQuotaModal])
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -182,7 +256,7 @@ export const UploadWorkspace = () => {
                     textToInsert = textToInsert.slice(0, MAX_TEXT_LENGTH);
                 }
 
-        setClipboardText(textToInsert);
+                setClipboardText(textToInsert);
             } catch {
                 // clipboard not available
             }
@@ -200,6 +274,19 @@ export const UploadWorkspace = () => {
     }, [sharedImportNotice?.importedAt, sharedImportNotice?.source, sharedImportNotice?.status]);
 
     useEffect(() => {
+        if (sharedImportNotice?.status === 'processing') {
+            setAllowShareImportOverlay(true);
+        }
+    }, [sharedImportNotice?.importedAt, sharedImportNotice?.status]);
+
+    useEffect(() => {
+        if (platform === 'email') {
+            setPlatform('whatsapp');
+        }
+    }, [platform, setPlatform]);
+
+    useEffect(() => {
+        if (selectedRelationshipProfile) return;
         if (!participantInference || participantInference.confidence !== 'high') return;
 
         const signature = [
@@ -218,14 +305,7 @@ export const UploadWorkspace = () => {
 
         if (
             participantInference.primaryOtherName &&
-            (
-                participantInference.otherNames.length === 1 ||
-                (
-                    selectedRelationshipProfile?.name &&
-                    selectedRelationshipProfile.name.trim().toLocaleLowerCase('tr-TR') ===
-                        participantInference.primaryOtherName.trim().toLocaleLowerCase('tr-TR')
-                )
-            ) &&
+            participantInference.otherNames.length === 1 &&
             !otherPartyName.trim()
         ) {
             setOtherPartyName(participantInference.primaryOtherName);
@@ -235,7 +315,42 @@ export const UploadWorkspace = () => {
         if (didApply) {
             autoAppliedParticipantsRef.current = signature;
         }
-    }, [otherPartyName, participantInference, selectedRelationshipProfile?.name, setOtherPartyName, setUserName, userName]);
+    }, [otherPartyName, participantInference, selectedRelationshipProfile, setOtherPartyName, setUserName, userName]);
+
+    useEffect(() => {
+        if (!selectedRelationshipProfile) return;
+        const selectedName = selectedRelationshipProfile.name.trim();
+        if (!selectedName) return;
+
+        const normalizedSelected = normalizeParticipant(selectedName);
+        if (normalizeParticipant(otherPartyName) !== normalizedSelected) {
+            setOtherPartyName(selectedName);
+        }
+
+        if (participantInference?.participants.length === 2) {
+            const participants = participantInference.participants.map((participant) => participant.name.trim()).filter(Boolean);
+            const matchedCounterparty = participants.find((name) => normalizeParticipant(name) === normalizedSelected);
+            if (matchedCounterparty) {
+                const inferredSelf = participants.find((name) => normalizeParticipant(name) !== normalizedSelected);
+                if (inferredSelf && normalizeParticipant(userName) !== normalizeParticipant(inferredSelf)) {
+                    setUserName(inferredSelf);
+                    return;
+                }
+            }
+        }
+
+        if (!userName.trim()) {
+            setUserName(t('profile.userLabel'));
+        }
+    }, [
+        otherPartyName,
+        participantInference?.participants,
+        selectedRelationshipProfile,
+        setOtherPartyName,
+        setUserName,
+        t,
+        userName,
+    ]);
 
     const handleSelectSelfParticipant = useCallback((name: string) => {
         setUserName(name);
@@ -288,18 +403,85 @@ export const UploadWorkspace = () => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     };
 
-    const handleAnalyze = () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        resetQuotaIfNewDay();
-        if (!isPremiumActive && !checkQuota()) {
-            openPaywallForFeature({
-                feature: 'full_analysis',
-                sourceRoute,
+    const handleCreateQuickProfile = useCallback(() => {
+        const candidateName = quickProfileName.trim();
+        if (!candidateName) return;
+        const existing = profiles.find(
+            (profile) => profile.name.trim().toLocaleLowerCase('tr-TR') === candidateName.toLocaleLowerCase('tr-TR')
+        );
+        if (existing) {
+            setSelectedProfile(existing.id);
+            setSelectedRelationshipType(existing.relationshipType);
+            void trackEvent('profile_selected_or_created', {
+                action: 'selected',
+                profileId: existing.id,
+                relationshipType: existing.relationshipType,
             });
+            setQuickProfileName('');
+            Haptics.selectionAsync();
             return;
         }
-        resetAnalysis();
-        router.push('/report' as any);
+
+        const nextProfile = {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            name: candidateName,
+            relationshipType: activeRelationshipType,
+            icon: activeRelationshipType === 'es_sevgili'
+                ? 'heart'
+                : activeRelationshipType === 'arkadas'
+                    ? 'chatbubble-ellipses'
+                    : activeRelationshipType === 'aile'
+                        ? 'home'
+                        : activeRelationshipType === 'is'
+                            ? 'briefcase'
+                            : 'person',
+            color: activeRelationshipType === 'es_sevgili'
+                ? '#FF7DE1'
+                : activeRelationshipType === 'arkadas'
+                    ? '#69D2B0'
+                    : activeRelationshipType === 'aile'
+                        ? '#E5C97A'
+                        : activeRelationshipType === 'is'
+                            ? '#9FB8FF'
+                            : '#C79DFF',
+            analysisCount: 0,
+            createdAt: new Date().toISOString(),
+        };
+
+        addProfile(nextProfile);
+        setSelectedProfile(nextProfile.id);
+        void trackEvent('profile_selected_or_created', {
+            action: 'created',
+            profileId: nextProfile.id,
+            relationshipType: nextProfile.relationshipType,
+        });
+        setQuickProfileName('');
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }, [activeRelationshipType, addProfile, profiles, quickProfileName, setSelectedProfile, setSelectedRelationshipType]);
+
+    const handleAnalyze = () => {
+        if (!canAnalyze) {
+            Alert.alert(t('uploadWs.requirements.title'), t('uploadWs.requirements.desc'));
+            return;
+        }
+        if (isLaunchingAnalysis) return;
+        void trackEvent('analysis_start_click', {
+            platform,
+            relationshipType: activeRelationshipType,
+            profileId: selectedProfileId,
+            textLength: conversationText.trim().length,
+        });
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        setIsLaunchingAnalysis(true);
+
+        analyzeLaunchTimerRef.current = setTimeout(() => {
+            resetQuotaIfNewDay();
+            resetAnalysis();
+            startAnalysis();
+            setIsLaunchingAnalysis(false);
+            analyzeLaunchTimerRef.current = null;
+            router.push('/report' as any);
+        }, 140);
     };
 
     const handleClearDraft = useCallback(() => {
@@ -398,10 +580,107 @@ export const UploadWorkspace = () => {
                                     onPress={() => setPlatform(p.key)}
                                 >
                                     <Ionicons name={p.icon as any} size={16} color={platform === p.key ? p.color : '#B1A8D9'} />
-                                    <Text style={[styles.platformChipText, platform === p.key && { color: '#fff' }]}>{t(p.labelKey)}</Text>
+                                    <Text
+                                        style={[styles.platformChipText, platform === p.key && { color: '#fff' }]}
+                                        numberOfLines={1}
+                                    >
+                                        {t(p.labelKey)}
+                                    </Text>
                                 </TouchableOpacity>
                             ))}
                         </View>
+                    </Animated.View>
+
+                    <Animated.View entering={FadeInDown.delay(120).duration(580)}>
+                        <GlassCard style={styles.relationshipTypeCard}>
+                            <Text style={styles.sectionTitle}>{t('uploadWs.relationship.title')}</Text>
+                            <ScrollView
+                                horizontal
+                                showsHorizontalScrollIndicator={false}
+                                contentContainerStyle={styles.relationshipTypeRow}
+                            >
+                                {relationshipTypeKeys.map((item) => {
+                                    const isActive = activeRelationshipType === item.key;
+                                    return (
+                                        <TouchableOpacity
+                                            key={item.key}
+                                            style={[styles.relationshipChip, isActive && styles.relationshipChipActive]}
+                                            onPress={() => {
+                                                if (
+                                                    selectedRelationshipProfile &&
+                                                    selectedRelationshipProfile.relationshipType !== item.key
+                                                ) {
+                                                    setSelectedProfile(null);
+                                                }
+                                                setSelectedRelationshipType(item.key);
+                                                void trackEvent('relationship_type_selected', {
+                                                    relationshipType: item.key,
+                                                });
+                                            }}
+                                        >
+                                            <Ionicons name={item.icon} size={15} color={isActive ? '#FFB4E8' : '#B1A8D9'} />
+                                            <Text style={[styles.relationshipChipText, isActive && styles.relationshipChipTextActive]}>
+                                                {t(item.labelKey)}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </ScrollView>
+                        </GlassCard>
+                    </Animated.View>
+
+                    <Animated.View entering={FadeInDown.delay(140).duration(600)}>
+                        <GlassCard style={styles.profilePickerCard}>
+                            <Text style={styles.sectionTitle}>{t('uploadWs.profile.title')}</Text>
+                            {typeScopedProfiles.length ? (
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.profilePickerRow}
+                                >
+                                    {typeScopedProfiles.slice(0, 6).map((profile) => {
+                                        const isActive = profile.id === selectedProfileId;
+                                        return (
+                                            <TouchableOpacity
+                                                key={profile.id}
+                                                style={[styles.profileChip, isActive && styles.profileChipActive]}
+                                                onPress={() => {
+                                                    setSelectedProfile(profile.id);
+                                                    setSelectedRelationshipType(profile.relationshipType);
+                                                    void trackEvent('profile_selected_or_created', {
+                                                        action: 'selected',
+                                                        profileId: profile.id,
+                                                        relationshipType: profile.relationshipType,
+                                                    });
+                                                }}
+                                            >
+                                                <Text style={[styles.profileChipText, isActive && styles.profileChipTextActive]} numberOfLines={1}>
+                                                    {profile.name}
+                                                </Text>
+                                                <Text style={styles.profileChipType}>{t(`relationshipType.${profile.relationshipType}`)}</Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
+                            ) : (
+                                <Text style={styles.profileEmptyText}>{t('uploadWs.profile.empty')}</Text>
+                            )}
+
+                            <View style={styles.quickProfileRow}>
+                                <TextInput
+                                    style={styles.quickProfileInput}
+                                    placeholder={t('uploadWs.profile.quickPlaceholder')}
+                                    placeholderTextColor="rgba(177, 168, 217, 0.6)"
+                                    value={quickProfileName}
+                                    onChangeText={setQuickProfileName}
+                                    maxLength={36}
+                                />
+                                <TouchableOpacity style={styles.quickProfileButton} onPress={handleCreateQuickProfile}>
+                                    <Ionicons name="add" size={16} color="#FFB4E8" />
+                                    <Text style={styles.quickProfileButtonText}>{t('uploadWs.profile.quickAdd')}</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </GlassCard>
                     </Animated.View>
 
                     {clipboardText.length > 0 && (
@@ -469,7 +748,7 @@ export const UploadWorkspace = () => {
                                 </View>
                             </View>
 
-                            {conversationSummary && (
+                            {showConversationValidator && conversationSummary && (
                                 <View style={styles.validatorCard}>
                                     <View style={styles.validatorHeader}>
                                         <View style={styles.validatorTitleWrap}>
@@ -498,7 +777,7 @@ export const UploadWorkspace = () => {
                                 </View>
                             )}
 
-                            {participantInference && (
+                            {showParticipantCard && participantInference && (
                                 <View style={styles.participantCard}>
                                     {(() => {
                                         const resolvedPrimaryOther =
@@ -828,9 +1107,15 @@ export const UploadWorkspace = () => {
                     <Animated.View entering={FadeInDown.delay(600).duration(800).springify()} style={styles.ctaContainer}>
                         <NeonButton
                             title={t('uploadWs.btn.analyze') + ' 🚀'}
+                            loading={isLaunchingAnalysis}
+                            loadingLabel={t('uploadWs.btn.preparing')}
                             onPress={handleAnalyze}
+                            disabled={!canAnalyze}
                             fullWidth
                         />
+                        {!canAnalyze && (
+                            <Text style={styles.requirementText}>{t('uploadWs.requirements.short')}</Text>
+                        )}
                     </Animated.View>
                 </ScrollView>
             </SafeAreaView>
@@ -849,7 +1134,7 @@ export const UploadWorkspace = () => {
             />
 
             <WhatsAppGuideModal
-                visible={isWhatsAppModalVisible && !isShareImportProcessing}
+                visible={isWhatsAppModalVisible && !showShareImportOverlay}
                 onClose={() => setIsWhatsAppModalVisible(false)}
                 onTextExtracted={(text) => {
                     const existingText = conversationText.trim();
@@ -859,9 +1144,15 @@ export const UploadWorkspace = () => {
             />
 
             <ScanningOverlay
-                isActive={isOcrLoading || isShareImportProcessing}
-                text={isShareImportProcessing ? undefined : ocrProgressText}
-                variant={isShareImportProcessing ? 'share_import' : 'ocr'}
+                isActive={isOcrLoading || showShareImportOverlay || isLaunchingAnalysis}
+                text={
+                    showShareImportOverlay
+                        ? undefined
+                        : isLaunchingAnalysis
+                            ? t('uploadWs.btn.preparing')
+                            : ocrProgressText
+                }
+                variant={showShareImportOverlay ? 'share_import' : isLaunchingAnalysis ? 'analysis' : 'ocr'}
             />
         </View>
     );
@@ -982,16 +1273,18 @@ const styles = StyleSheet.create({
     },
     platformRow: {
         flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'center',
+        flexWrap: 'nowrap',
+        justifyContent: 'space-between',
         gap: 8,
         marginBottom: 20,
     },
     platformChip: {
+        flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
         gap: 6,
-        paddingHorizontal: 14,
+        paddingHorizontal: 10,
         paddingVertical: 8,
         borderRadius: 20,
         backgroundColor: 'rgba(26, 17, 74, 0.4)',
@@ -1004,8 +1297,125 @@ const styles = StyleSheet.create({
     },
     platformChipText: {
         color: '#B1A8D9',
-        fontSize: 13,
+        fontSize: 12,
         fontWeight: '500',
+        textAlign: 'center',
+    },
+    relationshipTypeCard: {
+        marginBottom: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderColor: 'rgba(255, 111, 199, 0.18)',
+        gap: 8,
+    },
+    relationshipTypeRow: {
+        flexDirection: 'row',
+        flexWrap: 'nowrap',
+        gap: 8,
+        paddingRight: 4,
+    },
+    relationshipChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 11,
+        paddingVertical: 8,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: 'rgba(157, 78, 221, 0.2)',
+        backgroundColor: 'rgba(26, 17, 74, 0.35)',
+    },
+    relationshipChipActive: {
+        borderColor: 'rgba(255, 111, 199, 0.5)',
+        backgroundColor: 'rgba(255, 111, 199, 0.16)',
+    },
+    relationshipChipText: {
+        color: '#B1A8D9',
+        fontSize: 12,
+        fontWeight: '700',
+    },
+    relationshipChipTextActive: {
+        color: '#FFE6F6',
+    },
+    profilePickerCard: {
+        marginBottom: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        borderColor: 'rgba(201, 157, 255, 0.2)',
+        gap: 8,
+    },
+    profilePickerRow: {
+        flexDirection: 'row',
+        flexWrap: 'nowrap',
+        gap: 8,
+        paddingRight: 4,
+    },
+    profileChip: {
+        width: 130,
+        paddingHorizontal: 11,
+        paddingVertical: 9,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(157, 78, 221, 0.2)',
+        backgroundColor: 'rgba(26, 17, 74, 0.3)',
+        gap: 2,
+    },
+    profileChipActive: {
+        borderColor: 'rgba(0, 240, 255, 0.45)',
+        backgroundColor: 'rgba(0, 240, 255, 0.14)',
+    },
+    profileChipText: {
+        color: '#EDE7FF',
+        fontSize: 13,
+        fontWeight: '700',
+    },
+    profileChipTextActive: {
+        color: '#D8FAFF',
+    },
+    profileChipType: {
+        color: '#B1A8D9',
+        fontSize: 10,
+        fontWeight: '600',
+        textTransform: 'uppercase',
+        letterSpacing: 0.4,
+    },
+    profileEmptyText: {
+        color: '#8CA0BA',
+        fontSize: 12,
+        lineHeight: 18,
+    },
+    quickProfileRow: {
+        marginTop: 2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    quickProfileInput: {
+        flex: 1,
+        height: 38,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(177, 168, 217, 0.18)',
+        backgroundColor: 'rgba(8, 4, 20, 0.46)',
+        color: '#FFFFFF',
+        paddingHorizontal: 12,
+        fontSize: 13,
+    },
+    quickProfileButton: {
+        height: 38,
+        paddingHorizontal: 11,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 111, 199, 0.3)',
+        backgroundColor: 'rgba(255, 111, 199, 0.12)',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    quickProfileButtonText: {
+        color: '#FFD4EF',
+        fontSize: 12,
+        fontWeight: '700',
     },
     textInputCard: {
         padding: 16,
@@ -1352,6 +1762,13 @@ const styles = StyleSheet.create({
     },
     ctaContainer: {
         marginTop: 8,
+    },
+    requirementText: {
+        marginTop: 10,
+        color: '#FFD166',
+        fontSize: 12,
+        textAlign: 'center',
+        opacity: 0.92,
     },
     screenshotBtn: {
         flexDirection: 'row',
