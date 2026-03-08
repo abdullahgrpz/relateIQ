@@ -18,9 +18,6 @@ export interface AnalyzeOptions {
   depth: AnalysisDepth;
   userName?: string;
   otherPartyName?: string;
-  customerCompany?: string;
-  businessGoal?: string;
-  businessContext?: string;
   appLocale?: string;
   targetLanguageMode?: TargetLanguageMode;
   customLanguage?: string;
@@ -217,9 +214,6 @@ const normalizeReport = (raw: any, options: AnalyzeOptions, meta: LanguageMetada
       depth: options.depth,
       userName: options.userName,
       otherPartyName: options.otherPartyName,
-      customerCompany: options.customerCompany,
-      businessGoal: options.businessGoal,
-      businessContext: options.businessContext,
       appLocale: options.appLocale,
       targetLanguageMode: options.targetLanguageMode ?? 'same_as_input',
       customLanguage: options.customLanguage,
@@ -277,11 +271,6 @@ export const analyzeConversation = async (options: AnalyzeOptions): Promise<Anal
       participantHints: {
         userName: options.userName,
         otherPartyName: options.otherPartyName,
-        customerCompany: options.customerCompany,
-      },
-      businessContext: {
-        goal: options.businessGoal,
-        context: options.businessContext,
       },
       appLocale: options.appLocale,
       targetLanguageMode: options.targetLanguageMode ?? 'same_as_input',

@@ -78,7 +78,6 @@ function RootLayoutNav() {
 
       try {
         const store = useRelateStore.getState();
-        store.setAnalysisMode('relationship');
         store.setPlatform('whatsapp');
         store.setConversationText('');
         store.setSharedImportNotice({
@@ -113,7 +112,6 @@ function RootLayoutNav() {
       } catch (error) {
         console.warn('[RelateIQ] Shared conversation import failed:', error);
         const store = useRelateStore.getState();
-        store.setAnalysisMode('relationship');
         store.setPlatform('whatsapp');
         store.setSharedImportNotice({
           source: 'whatsapp_share',
@@ -164,8 +162,6 @@ function RootLayoutNav() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="upload" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="upload-relationship" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="upload-business" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="crm" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="report" options={{ gestureEnabled: true }} />
         <Stack.Screen name="insights" options={{ gestureEnabled: true }} />
         <Stack.Screen name="patterns" options={{ gestureEnabled: true }} />

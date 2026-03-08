@@ -1,12 +1,3 @@
-import {
-    GuidedRepairSession,
-    GuidedRepairSourceStep,
-    buildGuidedRepairSession,
-    toNotificationSteps,
-    setGuidedRepairPaused as updateGuidedRepairPaused,
-    setGuidedRepairReminders as updateGuidedRepairReminders,
-    toggleGuidedRepairStep as updateGuidedRepairStep,
-} from '@/utils/guidedRepair';
 import { isPremiumGateError } from '@/services/backendErrors';
 import {
     getClientFeatureAccessState,
@@ -14,13 +5,12 @@ import {
     isPremiumStatusActive,
     type PendingActionRef,
 } from '@/services/monetization';
-import type { CheckInMood, DailyCheckInEntry } from '@/utils/retention';
 import { AppStorage } from '@/utils/storage';
 import { getWorkingConversationWindow } from '@/utils/conversation';
 import { router } from 'expo-router';
 import { create } from 'zustand';
 
-export type AnalysisMode = 'relationship' | 'business';
+export type AnalysisMode = 'relationship';
 export type AnalysisDepth = 'tarafsiz' | 'detailed' | 'psychology';
 export type Platform = 'whatsapp' | 'telegram' | 'sms' | 'email';
 export type ReplyTone = 'soft' | 'balanced' | 'strong';
@@ -85,9 +75,6 @@ export interface AnalysisContextSnapshot {
     depth: AnalysisDepth;
     userName?: string;
     otherPartyName?: string;
-    customerCompany?: string;
-    businessGoal?: string;
-    businessContext?: string;
     appLocale?: string;
     targetLanguageMode?: 'same_as_input' | 'app_locale' | 'custom';
     customLanguage?: string;
@@ -125,14 +112,10 @@ export interface AnalysisReport {
     analysisContext?: AnalysisContextSnapshot;
 }
 
-export interface CrmTask extends ExtractedAction {
-    isCompleted?: boolean;
-}
-
 export interface UserProfile {
     id: string;
     name: string;
-    type: 'relationship' | 'business';
+    type: 'relationship';
     avatar?: string;
     icon?: string;
     color?: string;
@@ -142,19 +125,7 @@ export interface UserProfile {
     analysisCount: number;
     notes?: string;
     createdAt?: string;
-    tasks?: CrmTask[]; // Newly extracted tasks
-    businessType?: string;
-    trustLevel?: number;
-    // CRM fields
-    mood?: 'angry' | 'neutral' | 'happy' | 'frustrated';
-    issueStatus?: 'open' | 'resolved' | 'pending';
-    stage?: 'lead' | 'meeting' | 'proposal' | 'negotiation' | 'won' | 'lost';
-    lastIssue?: string;
-    nextAction?: string;
-    expectedValue?: number;
-    closeProbability?: number;
-    phone?: string;
-    email?: string;
+    tasks?: ExtractedAction[];
 }
 
 interface QuotaState {
@@ -175,7 +146,6 @@ const FREE_DAILY_LIMIT = 1;
 interface RelateState {
     // Upload
     platform: Platform;
-    analysisMode: AnalysisMode;
     analysisDepth: AnalysisDepth;
     conversationText: string;
     isPrivateMode: boolean;
@@ -184,9 +154,6 @@ interface RelateState {
     appLocale: string;
     userName: string;
     otherPartyName: string;
-    customerCompany: string;
-    businessGoal: string;
-    businessContext: string;
 
     // Analysis
     isAnalyzing: boolean;
@@ -199,8 +166,6 @@ interface RelateState {
     analysisHistory: AnalysisReport[];
     profiles: UserProfile[];
     selectedProfileId: string | null;
-    guidedRepairSessions: Record<string, GuidedRepairSession>;
-    dailyCheckIns: DailyCheckInEntry[];
 
     // Quota
     quota: QuotaState;
@@ -223,7 +188,6 @@ interface RelateState {
 
     // Actions
     setPlatform: (p: Platform) => void;
-    setAnalysisMode: (m: AnalysisMode) => void;
     setAnalysisDepth: (d: AnalysisDepth) => void;
     setConversationText: (t: string) => void;
     setIsPrivateMode: (v: boolean) => void;
@@ -234,10 +198,7 @@ interface RelateState {
     clearSharedImportNotice: () => void;
     setUserName: (n: string) => void;
     setOtherPartyName: (n: string) => void;
-    setCustomerCompany: (c: string) => void;
-    setBusinessGoal: (g: string) => void;
-    setBusinessContext: (c: string) => void;
-    clearWorkspaceDraft: (mode: AnalysisMode) => void;
+    clearWorkspaceDraft: () => void;
     startAnalysis: () => void;
     startTeaserAnalysis: () => void;
     setReport: (r: AnalysisReport) => void;
@@ -254,11 +215,6 @@ interface RelateState {
     removeProfile: (id: string) => void;
     updateProfile: (id: string, patch: Partial<UserProfile>) => void;
     setSelectedProfile: (id: string | null) => void;
-    ensureGuidedRepairSession: (reportId: string, dayPlan: GuidedRepairSourceStep[]) => void;
-    toggleGuidedRepairStep: (reportId: string, day: number) => void;
-    setGuidedRepairPaused: (reportId: string, paused: boolean) => void;
-    setGuidedRepairReminders: (reportId: string, enabled: boolean) => Promise<void>;
-    getGuidedRepairSession: (reportId: string) => GuidedRepairSession | null;
 
     // Quota actions
     checkQuota: () => boolean;
@@ -276,7 +232,6 @@ interface RelateState {
     // Referral
     applyReferralBonus: () => void;
     getReportById: (id: string) => AnalysisReport | null;
-    upsertDailyCheckIn: (mood: CheckInMood, note?: string) => void;
     replaceReport: (previousId: string, report: AnalysisReport) => void;
 }
 
@@ -314,7 +269,6 @@ const createDefaultReferral = (): ReferralState => ({
 
 export const useRelateStore = create<RelateState>((set, get) => ({
     platform: 'whatsapp',
-    analysisMode: 'relationship',
     analysisDepth: 'detailed',
     conversationText: '',
     isPrivateMode: false,
@@ -323,9 +277,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
     appLocale: 'system',
     userName: '',
     otherPartyName: '',
-    customerCompany: '',
-    businessGoal: '',
-    businessContext: '',
     isAnalyzing: false,
     isTeaserMode: false,
     currentReport: null,
@@ -334,8 +285,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
     analysisHistory: [],
     profiles: [],
     selectedProfileId: null,
-    guidedRepairSessions: {},
-    dailyCheckIns: [],
     quota: createDefaultQuota(),
     premiumEntitlementStatus: 'inactive',
     premiumLastSyncedAt: null,
@@ -380,7 +329,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
     },
 
     setPlatform: (p) => set({ platform: p }),
-    setAnalysisMode: (m) => set({ analysisMode: m }),
     setAnalysisDepth: (d) => set({ analysisDepth: d }),
     setConversationText: (t) => set({ conversationText: t }),
     setIsPrivateMode: (v) => set({ isPrivateMode: v }),
@@ -406,20 +354,13 @@ export const useRelateStore = create<RelateState>((set, get) => ({
     },
     setUserName: (n) => set({ userName: n }),
     setOtherPartyName: (n) => set({ otherPartyName: n }),
-    setCustomerCompany: (c) => set({ customerCompany: c }),
-    setBusinessGoal: (g) => set({ businessGoal: g }),
-    setBusinessContext: (c) => set({ businessContext: c }),
-    clearWorkspaceDraft: (mode) => {
+    clearWorkspaceDraft: () => {
         set({
-            platform: mode === 'business' ? 'email' : 'whatsapp',
-            analysisMode: mode,
+            platform: 'whatsapp',
             analysisDepth: 'detailed',
             conversationText: '',
             userName: '',
             otherPartyName: '',
-            customerCompany: '',
-            businessGoal: '',
-            businessContext: '',
             sharedImportNotice: null,
             currentReport: null,
             analysisError: null,
@@ -450,7 +391,7 @@ export const useRelateStore = create<RelateState>((set, get) => ({
         try {
                 const { generateTextTeaser } = await import('@/services/teaser');
                 const report = generateTextTeaser(text, {
-                mode: initialState.analysisMode,
+                mode: 'relationship',
                 platform: initialState.platform,
                 userName: initialState.userName || undefined,
                 otherPartyName: initialState.otherPartyName || undefined,
@@ -549,13 +490,10 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                 const report = await analyzeConversation({
                     text: freshText!,
                     platform: freshState.platform,
-                    mode: freshState.analysisMode,
+                    mode: 'relationship',
                     depth: freshState.analysisDepth,
                     userName: freshState.userName || undefined,
                     otherPartyName: freshState.otherPartyName || undefined,
-                    customerCompany: freshState.customerCompany || undefined,
-                    businessGoal: freshState.businessGoal || undefined,
-                    businessContext: freshState.businessContext || undefined,
                     appLocale: freshState.appLocale,
                 });
                 clearInterval(progressInterval);
@@ -584,7 +522,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                     );
                 }
                 const newQuota = { ...currentState.quota, usedToday: currentState.quota.usedToday + 1 };
-                const nextRepairSession = buildGuidedRepairSession(reportWithProfile.id, reportWithProfile.dayPlan);
 
                 set({
                     analysisProgress: 100,
@@ -593,14 +530,8 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                     analysisError: null,
                     analysisHistory: newHistory,
                     profiles: updatedProfiles,
-                    guidedRepairSessions: {
-                        ...currentState.guidedRepairSessions,
-                        [reportWithProfile.id]: nextRepairSession,
-                    },
                     quota: newQuota,
                     conversationText: '', // Clear text after analysis
-                    businessGoal: currentState.analysisMode === 'business' ? currentState.businessGoal : '',
-                    businessContext: currentState.analysisMode === 'business' ? currentState.businessContext : '',
                 });
 
                 void get().saveToStorage();
@@ -617,7 +548,7 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                             currentState.userName,
                             currentState.otherPartyName
                         ).text, {
-                            mode: currentState.analysisMode,
+                            mode: 'relationship',
                             platform: currentState.platform,
                             userName: currentState.userName || undefined,
                             otherPartyName: currentState.otherPartyName || undefined,
@@ -682,69 +613,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
         set({ selectedProfileId: id });
         void get().saveToStorage();
     },
-    ensureGuidedRepairSession: (reportId, dayPlan) => {
-        const current = get().guidedRepairSessions[reportId];
-        if (current) return;
-
-        set((state) => ({
-            guidedRepairSessions: {
-                ...state.guidedRepairSessions,
-                [reportId]: buildGuidedRepairSession(reportId, dayPlan),
-            },
-        }));
-        void get().saveToStorage();
-    },
-    toggleGuidedRepairStep: (reportId, day) => {
-        const session = get().guidedRepairSessions[reportId];
-        if (!session) return;
-
-        set((state) => ({
-            guidedRepairSessions: {
-                ...state.guidedRepairSessions,
-                [reportId]: updateGuidedRepairStep(session, day),
-            },
-        }));
-        void get().saveToStorage();
-    },
-    setGuidedRepairPaused: (reportId, paused) => {
-        const session = get().guidedRepairSessions[reportId];
-        if (!session) return;
-
-        set((state) => ({
-            guidedRepairSessions: {
-                ...state.guidedRepairSessions,
-                [reportId]: updateGuidedRepairPaused(session, paused),
-            },
-        }));
-        void get().saveToStorage();
-    },
-    setGuidedRepairReminders: async (reportId, enabled) => {
-        const session = get().guidedRepairSessions[reportId];
-        if (!session) return;
-
-        const nextSession = updateGuidedRepairReminders(session, enabled);
-        set((state) => ({
-            guidedRepairSessions: {
-                ...state.guidedRepairSessions,
-                [reportId]: nextSession,
-            },
-        }));
-        await get().saveToStorage();
-
-        const { cancelAllNotifications, schedule7DayPlanNotifications } = await import('@/services/notifications');
-        if (!enabled) {
-            await cancelAllNotifications();
-            return;
-        }
-
-        const notificationSteps = toNotificationSteps(nextSession).map((step) => ({
-            ...step,
-            status: 'upcoming',
-        }));
-        await schedule7DayPlanNotifications(notificationSteps);
-    },
-    getGuidedRepairSession: (reportId) => get().guidedRepairSessions[reportId] ?? null,
-
     checkQuota: () => {
         const { quota, premiumEntitlementStatus, isTestPremiumOverrideEnabled } = get();
         if (hasPremiumAccess({
@@ -800,32 +668,10 @@ export const useRelateStore = create<RelateState>((set, get) => ({
         if (currentReport?.id === id) return currentReport;
         return analysisHistory.find((report) => report.id === id) ?? null;
     },
-    upsertDailyCheckIn: (mood, note) => {
-        const today = getToday();
-        const nextEntry: DailyCheckInEntry = {
-            id: `${today}-${Math.random().toString(36).slice(2, 6)}`,
-            date: today,
-            mood,
-            note,
-            createdAt: new Date().toISOString(),
-        };
-
-        set((state) => ({
-            dailyCheckIns: [
-                nextEntry,
-                ...state.dailyCheckIns.filter((entry) => entry.date !== today),
-            ].sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()),
-        }));
-        void get().saveToStorage();
-    },
     replaceReport: (previousId, report) => {
         set((state) => ({
             currentReport: report,
             analysisHistory: [report, ...state.analysisHistory.filter((item) => item.id !== previousId)].slice(0, 50),
-            guidedRepairSessions: {
-                ...state.guidedRepairSessions,
-                [report.id]: buildGuidedRepairSession(report.id, report.dayPlan),
-            },
         }));
         void get().saveToStorage();
     },
@@ -838,8 +684,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                 set({
                     analysisHistory: data.analysisHistory ?? [],
                     profiles: data.profiles ?? [],
-                    guidedRepairSessions: data.guidedRepairSessions ?? {},
-                    dailyCheckIns: data.dailyCheckIns ?? [],
                     premiumEntitlementStatus:
                         data.premiumEntitlementStatus ?? ((data.quota?.isPremium ?? false) ? 'active' : 'inactive'),
                     premiumLastSyncedAt: data.premiumLastSyncedAt ?? null,
@@ -858,13 +702,9 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                     currentReport: data.currentReport ?? null,
                     selectedProfileId: data.selectedProfileId ?? null,
                     platform: data.platform ?? 'whatsapp',
-                    analysisMode: data.analysisMode ?? 'relationship',
                     analysisDepth: data.analysisDepth ?? 'detailed',
                     userName: data.userName ?? '',
                     otherPartyName: data.otherPartyName ?? '',
-                    customerCompany: data.customerCompany ?? '',
-                    businessGoal: data.businessGoal ?? '',
-                    businessContext: data.businessContext ?? '',
                     pendingAction: data.pendingAction ?? null,
                     conversationText: data.conversationText ?? '',
                 });
@@ -882,8 +722,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
             const data = {
                 analysisHistory: state.analysisHistory,
                 profiles: state.profiles,
-                guidedRepairSessions: state.guidedRepairSessions,
-                dailyCheckIns: state.dailyCheckIns,
                 quota: state.quota,
                 premiumEntitlementStatus: state.premiumEntitlementStatus,
                 premiumLastSyncedAt: state.premiumLastSyncedAt,
@@ -898,13 +736,9 @@ export const useRelateStore = create<RelateState>((set, get) => ({
                 currentReport: state.currentReport,
                 selectedProfileId: state.selectedProfileId,
                 platform: state.platform,
-                analysisMode: state.analysisMode,
                 analysisDepth: state.analysisDepth,
                 userName: state.userName,
                 otherPartyName: state.otherPartyName,
-                customerCompany: state.customerCompany,
-                businessGoal: state.businessGoal,
-                businessContext: state.businessContext,
                 pendingAction: state.pendingAction,
                 conversationText: state.conversationText,
             };
@@ -920,7 +754,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
         await cancelAllNotifications();
         set({
             platform: 'whatsapp',
-            analysisMode: 'relationship',
             analysisDepth: 'detailed',
             conversationText: '',
             isPrivateMode: false,
@@ -929,9 +762,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
             appLocale: 'system',
             userName: '',
             otherPartyName: '',
-            customerCompany: '',
-            businessGoal: '',
-            businessContext: '',
             isAnalyzing: false,
             isTeaserMode: false,
             currentReport: null,
@@ -940,8 +770,6 @@ export const useRelateStore = create<RelateState>((set, get) => ({
             analysisHistory: [],
             profiles: [],
             selectedProfileId: null,
-            guidedRepairSessions: {},
-            dailyCheckIns: [],
             quota: createDefaultQuota(),
             premiumEntitlementStatus: 'inactive',
             premiumLastSyncedAt: null,

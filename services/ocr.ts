@@ -73,7 +73,7 @@ const ensureReadableUri = async (uri: string): Promise<string> => {
 
 const buildImageTeaserResult = (imageCount: number, state: ReturnType<typeof useRelateStore.getState>, hints?: OcrHints): OcrResult => {
   const teaser = generateImageTeaser(imageCount, {
-    mode: state.analysisMode,
+    mode: 'relationship',
     platform: hints?.platform || 'whatsapp',
     localePreference: state.appLocale,
   });
@@ -244,7 +244,7 @@ export const extractConversationFromImage = async (imageUri: string, hints?: Ocr
     const error = buildBackendServiceError(backendResponse.status, raw, 'OCR');
     if (isPremiumGateError(error) && error.code === 'insufficient_quota') {
       const teaser = generateImageTeaser(1, {
-        mode: state.analysisMode,
+        mode: 'relationship',
         platform: hints?.platform || 'whatsapp',
         localePreference: state.appLocale,
       });

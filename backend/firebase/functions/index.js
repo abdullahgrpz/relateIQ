@@ -664,15 +664,6 @@ const readParticipantHints = (body) => {
   return {
     userName: typeof source.userName === 'string' ? source.userName.trim() : '',
     otherPartyName: typeof source.otherPartyName === 'string' ? source.otherPartyName.trim() : '',
-    customerCompany: typeof source.customerCompany === 'string' ? source.customerCompany.trim() : '',
-  };
-};
-
-const readBusinessContext = (body) => {
-  const source = body?.businessContext && typeof body.businessContext === 'object' ? body.businessContext : body || {};
-  return {
-    goal: typeof source.goal === 'string' ? source.goal.trim() : (typeof source.businessGoal === 'string' ? source.businessGoal.trim() : ''),
-    context: typeof source.context === 'string' ? source.context.trim() : (typeof source.businessContext === 'string' ? source.businessContext.trim() : ''),
   };
 };
 
@@ -691,10 +682,9 @@ exports.analyzeConversation = onRequest(commonOptions, async (req, res) => {
     const uid = await ensurePremiumEntitlement(req);
     const text = getRequestText(req.body || {});
     const platform = typeof req.body?.platform === 'string' ? req.body.platform : 'whatsapp';
-    const mode = req.body?.mode === 'business' ? 'business' : 'relationship';
+    const mode = 'relationship';
     const depth = req.body?.depth === 'psychology' || req.body?.depth === 'tarafsiz' ? req.body.depth : 'detailed';
     const participantHints = readParticipantHints(req.body || {});
-    const businessContext = readBusinessContext(req.body || {});
     const detectedLanguageMeta = detectDominantLanguage(text);
     const outputLanguage = resolveOutputLanguage({
       detectedLanguage: detectedLanguageMeta.language,
@@ -712,9 +702,6 @@ exports.analyzeConversation = onRequest(commonOptions, async (req, res) => {
       `Output language must be: ${outputLanguage}`,
       participantHints.userName ? `User name hint: ${participantHints.userName}` : '',
       participantHints.otherPartyName ? `Other party hint: ${participantHints.otherPartyName}` : '',
-      participantHints.customerCompany ? `Company hint: ${participantHints.customerCompany}` : '',
-      businessContext.goal ? `Business goal: ${businessContext.goal}` : '',
-      businessContext.context ? `Business context: ${businessContext.context}` : '',
       '',
       'Conversation:',
       text,

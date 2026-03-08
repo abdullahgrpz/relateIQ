@@ -24,12 +24,7 @@ import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacit
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type UploadWorkspaceMode = 'relationship' | 'business';
 type PlatformType = 'whatsapp' | 'telegram' | 'sms' | 'email';
-
-interface UploadWorkspaceProps {
-    mode: UploadWorkspaceMode;
-}
 
 const platforms: { key: PlatformType; labelKey: string; icon: string; color: string }[] = [
     { key: 'whatsapp', labelKey: 'uploadWs.platform.whatsapp', icon: 'logo-whatsapp', color: '#25D366' },
@@ -76,7 +71,7 @@ const detectOtherPartyNameFromOcrText = (ocrText: string): string | null => {
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 };
 
-export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
+export const UploadWorkspace = () => {
     const { t } = useI18n();
     const router = useRouter();
     const [isOcrLoading, setIsOcrLoading] = useState(false);
@@ -87,8 +82,6 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
     const {
         platform,
         setPlatform,
-        analysisMode,
-        setAnalysisMode,
         analysisDepth,
         setAnalysisDepth,
         conversationText,
@@ -99,12 +92,6 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
         setUserName,
         otherPartyName,
         setOtherPartyName,
-        customerCompany,
-        setCustomerCompany,
-        businessGoal,
-        setBusinessGoal,
-        businessContext,
-        setBusinessContext,
         clearWorkspaceDraft,
         resetAnalysis,
         checkQuota,
@@ -125,12 +112,9 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
         entitlementStatus: premiumEntitlementStatus,
         testPremiumOverride: isTestPremiumOverrideEnabled,
     });
-    const sourceRoute = mode === 'business' ? '/upload-business' : '/upload-relationship';
-
-    const headerTitle = mode === 'relationship' ? t('uploadWs.title.relationship') : t('uploadWs.title.business');
-    const introText = mode === 'relationship'
-        ? t('uploadWs.intro.relationship')
-        : t('uploadWs.intro.business');
+    const sourceRoute = '/upload-relationship';
+    const headerTitle = t('uploadWs.title.relationship');
+    const introText = t('uploadWs.intro.relationship');
 
     const workingConversation = useMemo(
         () => getWorkingConversationWindow(conversationText, userName, otherPartyName),
@@ -148,19 +132,18 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
     }, [parsedWorkingConversation]);
 
     const selectedRelationshipProfile = useMemo(() => {
-        if (mode !== 'relationship' || !selectedProfileId) return null;
+        if (!selectedProfileId) return null;
         return profiles.find((p) => p.id === selectedProfileId && p.type === 'relationship') ?? null;
-    }, [mode, profiles, selectedProfileId]);
+    }, [profiles, selectedProfileId]);
 
     const participantInference = useMemo(() => {
-        if (mode !== 'relationship' || platform !== 'whatsapp' || !workingConversation.sourceText.trim()) return null;
+        if (platform !== 'whatsapp' || !workingConversation.sourceText.trim()) return null;
         return inferConversationParticipants(workingConversation.sourceText, {
             fileName: sharedImportNotice?.fileName,
             userNameHint: userName,
             otherPartyNameHint: otherPartyName || selectedRelationshipProfile?.name,
         });
     }, [
-        mode,
         otherPartyName,
         platform,
         selectedRelationshipProfile?.name,
@@ -173,51 +156,14 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
         Boolean(conversationText.trim()) ||
         Boolean(sharedImportNotice) ||
         Boolean(userName.trim()) ||
-        Boolean(otherPartyName.trim()) ||
-        Boolean(customerCompany.trim()) ||
-        Boolean(businessGoal.trim()) ||
-        Boolean(businessContext.trim())
+        Boolean(otherPartyName.trim())
     ), [
-        businessContext,
-        businessGoal,
         conversationText,
-        customerCompany,
         otherPartyName,
         sharedImportNotice,
         userName,
     ]);
-
-    const selectedBusinessProfile = useMemo(() => {
-        if (mode !== 'business' || !selectedProfileId) return null;
-        return profiles.find((p) => p.id === selectedProfileId && p.type === 'business') ?? null;
-    }, [mode, selectedProfileId, profiles]);
-    const isShareImportProcessing =
-        mode === 'relationship' && sharedImportNotice?.status === 'processing';
-
-    useEffect(() => {
-        if (analysisMode !== mode) {
-            setAnalysisMode(mode);
-        }
-    }, [analysisMode, mode, setAnalysisMode]);
-
-    useEffect(() => {
-        if (!selectedBusinessProfile) return;
-        if (!otherPartyName.trim()) setOtherPartyName(selectedBusinessProfile.name);
-        if (!customerCompany.trim() && selectedBusinessProfile.businessType) {
-            setCustomerCompany(selectedBusinessProfile.businessType);
-        }
-        if (!businessGoal.trim() && selectedBusinessProfile.nextAction) {
-            setBusinessGoal(selectedBusinessProfile.nextAction);
-        }
-    }, [
-        selectedBusinessProfile,
-        otherPartyName,
-        customerCompany,
-        businessGoal,
-        setOtherPartyName,
-        setCustomerCompany,
-        setBusinessGoal,
-    ]);
+    const isShareImportProcessing = sharedImportNotice?.status === 'processing';
 
     useEffect(() => {
         let cancelled = false;
@@ -369,7 +315,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                     text: t('uploadWs.clearDraft.confirm'),
                     style: 'destructive',
                     onPress: () => {
-                        clearWorkspaceDraft(mode);
+                        clearWorkspaceDraft();
                         setClipboardText('');
                         setIsWhatsAppModalVisible(false);
                         setIsOcrLoading(false);
@@ -379,7 +325,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                 },
             ]
         );
-    }, [clearWorkspaceDraft, mode, t]);
+    }, [clearWorkspaceDraft, t]);
 
     return (
         <View style={styles.container}>
@@ -408,7 +354,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                         </Animated.View>
                     )}
 
-                    {mode === 'relationship' && sharedImportNotice && sharedImportNotice.status !== 'processing' && (
+                    {sharedImportNotice && sharedImportNotice.status !== 'processing' && (
                         <Animated.View entering={FadeInDown.delay(60).duration(400)}>
                             <GlassCard style={styles.sharedImportCard}>
                                 <View style={styles.sharedImportHeader}>
@@ -488,9 +434,7 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                             <TextInput
                                 style={styles.textInput}
                                 multiline
-                                placeholder={mode === 'relationship'
-                                    ? t('uploadWs.input.placeholder.rel')
-                                    : t('uploadWs.input.placeholder.bus')}
+                                placeholder={t('uploadWs.input.placeholder.rel')}
                                 placeholderTextColor="rgba(177, 168, 217, 0.6)"
                                 value={conversationText}
                                 onChangeText={(val) => {
@@ -762,13 +706,11 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
 
                                     const ocrResults = await extractConversationsFromImages(
                                         imageUris,
-                                        mode === 'business'
-                                            ? {
-                                                platform,
-                                                userName: userName.trim() || undefined,
-                                                otherPartyName: otherPartyName.trim() || undefined,
-                                            }
-                                            : { platform },
+                                        {
+                                            platform,
+                                            userName: userName.trim() || undefined,
+                                            otherPartyName: otherPartyName.trim() || undefined,
+                                        },
                                         (current, total) => {
                                             setOcrProgressText(t('uploadWs.ocr.progress.context', { current, total }));
                                         }
@@ -783,13 +725,11 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                                         : (ocrText || existingText);
                                     setConversationText(merged);
 
-                                    if (mode === 'relationship') {
-                                        const detectedName = detectOtherPartyNameFromOcrText(ocrText);
-                                        if (detectedName) {
-                                            setOtherPartyName(detectedName);
-                                        } else if (otherPartyName.trim()) {
-                                            setOtherPartyName('');
-                                        }
+                                    const detectedName = detectOtherPartyNameFromOcrText(ocrText);
+                                    if (detectedName) {
+                                        setOtherPartyName(detectedName);
+                                    } else if (otherPartyName.trim()) {
+                                        setOtherPartyName('');
                                     }
 
                                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -818,103 +758,33 @@ export const UploadWorkspace = ({ mode }: UploadWorkspaceProps) => {
                         </TouchableOpacity>
                     </Animated.View>
 
-                    {mode === 'business' ? (
-                        <>
-                            <Animated.View entering={FadeInDown.delay(280).duration(600)}>
-                                <Text style={styles.sectionTitle}>{t('uploadWs.bus.contact')}</Text>
-                                <GlassCard style={{ padding: 16, gap: 12, marginBottom: 20 }}>
-                                    <View style={styles.nameRow}>
-                                        <View style={styles.nameField}>
-                                            <Text style={styles.nameLabel}>{t('uploadWs.bus.rep')}</Text>
-                                            <TextInput
-                                                style={styles.nameInput}
-                                                placeholder={t('uploadWs.bus.repPH')}
-                                                placeholderTextColor="rgba(177, 168, 217, 0.6)"
-                                                value={userName}
-                                                onChangeText={setUserName}
-                                            />
-                                        </View>
-                                        <View style={styles.nameField}>
-                                            <Text style={styles.nameLabel}>{t('uploadWs.bus.cust')}</Text>
-                                            <TextInput
-                                                style={styles.nameInput}
-                                                placeholder={t('uploadWs.bus.custPH')}
-                                                placeholderTextColor="rgba(177, 168, 217, 0.6)"
-                                                value={otherPartyName}
-                                                onChangeText={setOtherPartyName}
-                                            />
-                                        </View>
-                                    </View>
-                                    <View style={styles.nameField}>
-                                        <Text style={styles.nameLabel}>{t('uploadWs.bus.company')}</Text>
-                                        <TextInput
-                                            style={styles.nameInput}
-                                            placeholder={t('uploadWs.bus.companyPH')}
-                                            placeholderTextColor="rgba(177, 168, 217, 0.6)"
-                                            value={customerCompany}
-                                            onChangeText={setCustomerCompany}
-                                        />
-                                    </View>
-                                </GlassCard>
-                            </Animated.View>
-
-                            <Animated.View entering={FadeInDown.delay(300).duration(600)}>
-                                <Text style={styles.sectionTitle}>{t('uploadWs.bus.goal')}</Text>
-                                <GlassCard style={{ padding: 16, gap: 12 }}>
-                                    <View style={styles.nameField}>
-                                        <Text style={styles.nameLabel}>{t('uploadWs.bus.target')}</Text>
-                                        <TextInput
-                                            style={styles.nameInput}
-                                            placeholder={t('uploadWs.bus.targetPH')}
-                                            placeholderTextColor="rgba(177, 168, 217, 0.6)"
-                                            value={businessGoal}
-                                            onChangeText={setBusinessGoal}
-                                        />
-                                    </View>
-                                    <View style={styles.nameField}>
-                                        <Text style={styles.nameLabel}>{t('uploadWs.bus.context')}</Text>
-                                        <TextInput
-                                            style={[styles.nameInput, styles.contextInput]}
-                                            multiline
-                                            textAlignVertical="top"
-                                            placeholder={t('uploadWs.bus.contextPH')}
-                                            placeholderTextColor="rgba(177, 168, 217, 0.6)"
-                                            value={businessContext}
-                                            onChangeText={setBusinessContext}
-                                        />
-                                    </View>
-                                </GlassCard>
-                            </Animated.View>
-                        </>
-                    ) : (
-                        <Animated.View entering={FadeInDown.delay(280).duration(600)}>
-                            <Text style={styles.sectionTitle}>{t('uploadWs.opt.title')}</Text>
-                            <GlassCard style={{ padding: 16 }}>
-                                <View style={styles.nameRow}>
-                                    <View style={styles.nameField}>
-                                        <Text style={styles.nameLabel}>{t('uploadWs.opt.you')}</Text>
-                                        <TextInput
-                                            style={styles.nameInput}
-                                            placeholder={t('uploadWs.opt.youPH')}
-                                            placeholderTextColor="rgba(177, 168, 217, 0.6)"
-                                            value={userName}
-                                            onChangeText={setUserName}
-                                        />
-                                    </View>
-                                    <View style={styles.nameField}>
-                                        <Text style={styles.nameLabel}>{t('uploadWs.opt.them')}</Text>
-                                        <TextInput
-                                            style={styles.nameInput}
-                                            placeholder={t('uploadWs.opt.themPH')}
-                                            placeholderTextColor="rgba(177, 168, 217, 0.6)"
-                                            value={otherPartyName}
-                                            onChangeText={setOtherPartyName}
-                                        />
-                                    </View>
+                    <Animated.View entering={FadeInDown.delay(280).duration(600)}>
+                        <Text style={styles.sectionTitle}>{t('uploadWs.opt.title')}</Text>
+                        <GlassCard style={{ padding: 16 }}>
+                            <View style={styles.nameRow}>
+                                <View style={styles.nameField}>
+                                    <Text style={styles.nameLabel}>{t('uploadWs.opt.you')}</Text>
+                                    <TextInput
+                                        style={styles.nameInput}
+                                        placeholder={t('uploadWs.opt.youPH')}
+                                        placeholderTextColor="rgba(177, 168, 217, 0.6)"
+                                        value={userName}
+                                        onChangeText={setUserName}
+                                    />
                                 </View>
-                            </GlassCard>
-                        </Animated.View>
-                    )}
+                                <View style={styles.nameField}>
+                                    <Text style={styles.nameLabel}>{t('uploadWs.opt.them')}</Text>
+                                    <TextInput
+                                        style={styles.nameInput}
+                                        placeholder={t('uploadWs.opt.themPH')}
+                                        placeholderTextColor="rgba(177, 168, 217, 0.6)"
+                                        value={otherPartyName}
+                                        onChangeText={setOtherPartyName}
+                                    />
+                                </View>
+                            </View>
+                        </GlassCard>
+                    </Animated.View>
 
                     <Animated.View entering={FadeInDown.delay(400).duration(600)}>
                         <Text style={styles.sectionTitle}>{t('uploadWs.analysis.title')}</Text>

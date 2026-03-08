@@ -20,7 +20,7 @@ interface RoleplaySetupModalProps {
 const AVATARS = [
     { id: 'sevgili', labelKey: 'roleplay.avatar.ex', icon: 'heart-half' },
     { id: 'flort', labelKey: 'roleplay.avatar.flirt', icon: 'flame' },
-    { id: 'patron', labelKey: 'roleplay.avatar.boss', icon: 'briefcase' },
+    { id: 'partner', labelKey: 'roleplay.avatar.friend', icon: 'chatbubble-ellipses' },
     { id: 'arkadas', labelKey: 'roleplay.avatar.friend', icon: 'people' },
 ];
 

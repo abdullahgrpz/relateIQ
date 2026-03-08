@@ -29,7 +29,7 @@ export default function HistoryScreen() {
     const { locale, t } = useI18n();
     const { analysisHistory, setReport } = useRelateStore();
     const [searchText, setSearchText] = useState('');
-    const [modeFilter, setModeFilter] = useState<'all' | 'relationship' | 'business'>('all');
+    const [modeFilter, setModeFilter] = useState<'all' | 'relationship'>('all');
     const [riskFilter, setRiskFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
 
     const handleOpenReport = (report: any) => {
@@ -102,12 +102,11 @@ export default function HistoryScreen() {
                         {[
                             { key: 'all', label: t('history.mode.all') },
                             { key: 'relationship', label: t('history.mode.relationship') },
-                            { key: 'business', label: t('history.mode.business') },
                         ].map((chip) => (
                             <TouchableOpacity
                                 key={chip.key}
                                 style={[styles.chip, modeFilter === chip.key && styles.chipActive]}
-                                onPress={() => setModeFilter(chip.key as 'all' | 'relationship' | 'business')}
+                                onPress={() => setModeFilter(chip.key as 'all' | 'relationship')}
                             >
                                 <Text style={[styles.chipText, modeFilter === chip.key && styles.chipTextActive]}>{chip.label}</Text>
                             </TouchableOpacity>
@@ -156,14 +155,8 @@ export default function HistoryScreen() {
                                     <Text style={styles.summaryText} numberOfLines={2}>{item.summary}</Text>
                                     <View style={styles.cardFooter}>
                                         <View style={styles.modeTag}>
-                                            <Ionicons
-                                                name={item.mode === 'relationship' ? 'heart' : 'briefcase'}
-                                                size={12}
-                                                color="#9D4EDD"
-                                            />
-                                            <Text style={styles.tagText}>
-                                                {item.mode === 'relationship' ? t('history.modeTag.relationship') : t('history.modeTag.business')}
-                                            </Text>
+                                            <Ionicons name="heart" size={12} color="#9D4EDD" />
+                                            <Text style={styles.tagText}>{t('history.modeTag.relationship')}</Text>
                                         </View>
                                         <View style={[styles.platformTag, {
                                             backgroundColor: `${platformColors[item.platform] ?? '#B1A8D9'}10`,

@@ -47,7 +47,6 @@ export default function ProfileScreen() {
         const items = [
             { icon: 'shield-checkmark-outline', label: t('profile.privacyCenter'), color: '#7CE3D1', action: 'privacy' },
             { icon: 'analytics-outline', label: t('profile.memoryPatterns'), color: '#9FB8FF', action: 'patterns' },
-            { icon: 'briefcase-outline', label: t('profile.businessWorkspace'), color: '#8CD3FF', action: 'crm' },
             { icon: 'diamond-outline', label: t('profile.upgrade'), color: '#FF007F', isPremium: true, action: 'paywall' },
         ];
 
@@ -105,9 +104,6 @@ export default function ProfileScreen() {
                 break;
             case 'patterns':
                 router.push('/patterns' as any);
-                break;
-            case 'crm':
-                router.push('/crm' as any);
                 break;
             case 'paywall':
                 router.push('/paywall' as any);

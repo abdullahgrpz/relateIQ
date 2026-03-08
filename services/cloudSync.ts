@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { ensureAnonymousFirebaseUser, getFirebaseRuntime, getMissingFirebaseEnvKeys, isFirebaseConfigured } from '@/services/firebase';
 import { getInstallationId } from '@/services/installations';
 import { hasPremiumAccess } from '@/services/monetization';
-import { type AnalysisMode, type Platform as ChatPlatform, useRelateStore } from '@/store/useRelateStore';
+import { type Platform as ChatPlatform, useRelateStore } from '@/store/useRelateStore';
 
 const CLOUD_SYNC_DEBOUNCE_MS = 1500;
 
@@ -21,10 +21,8 @@ type MetadataSnapshot = {
     analysisCount: number;
     profileCount: number;
     relationshipProfileCount: number;
-    businessProfileCount: number;
     invitedCount: number;
     bonusAnalyses: number;
-    lastMode: AnalysisMode | null;
     lastPlatform: ChatPlatform | null;
     hasCurrentReport: boolean;
     lastAnalysisAt: string | null;
@@ -40,7 +38,6 @@ let unsubscribeStore: (() => void) | null = null;
 const buildMetadataSnapshot = (): MetadataSnapshot => {
     const state = useRelateStore.getState();
     const relationshipProfileCount = state.profiles.filter((profile) => profile.type === 'relationship').length;
-    const businessProfileCount = state.profiles.filter((profile) => profile.type === 'business').length;
     const mostRecentReport = state.analysisHistory[0] ?? state.currentReport;
     const privateMode = state.isPrivateMode;
 
@@ -60,10 +57,8 @@ const buildMetadataSnapshot = (): MetadataSnapshot => {
         analysisCount: state.analysisHistory.length,
         profileCount: state.profiles.length,
         relationshipProfileCount,
-        businessProfileCount,
         invitedCount: state.referral.invitedCount,
         bonusAnalyses: state.referral.bonusAnalyses,
-        lastMode: privateMode ? null : state.analysisMode,
         lastPlatform: privateMode ? null : state.platform,
         hasCurrentReport: privateMode ? false : Boolean(state.currentReport),
         lastAnalysisAt: privateMode ? null : mostRecentReport?.createdAt ?? null,
@@ -133,13 +128,11 @@ const pushMetadataSnapshot = async (reason: string, force = false): Promise<void
                     analysisCount: snapshot.analysisCount,
                     profileCount: snapshot.profileCount,
                     relationshipProfileCount: snapshot.relationshipProfileCount,
-                    businessProfileCount: snapshot.businessProfileCount,
                 },
                 referral: {
                     invitedCount: snapshot.invitedCount,
                     bonusAnalyses: snapshot.bonusAnalyses,
                 },
-                lastMode: snapshot.lastMode,
                 lastPlatform: snapshot.lastPlatform,
                 hasCurrentReport: snapshot.hasCurrentReport,
                 lastAnalysisAt: snapshot.lastAnalysisAt,

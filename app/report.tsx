@@ -7,14 +7,13 @@ import { ProgressRing } from '@/components/ui/ProgressRing';
 import { SafetyPanel } from '@/components/ui/SafetyPanel';
 import { SeverityDots } from '@/components/ui/SeverityDots';
 import { ShareStoryCard } from '@/components/ui/ShareStoryCard';
-import { SmartActionsCard } from '@/components/ui/SmartActionsCard';
 import { SpiderChart } from '@/components/ui/SpiderChart';
 import { TeaserSalesDeck } from '@/components/ui/TeaserSalesDeck';
 import { analyzeConversation } from '@/services/ai';
 import { useI18n } from '@/services/i18n';
 import { hasPremiumAccess } from '@/services/monetization';
 import { openPaywallForFeature } from '@/services/premiumFlow';
-import { ExtractedAction, useRelateStore } from '@/store/useRelateStore';
+import { useRelateStore } from '@/store/useRelateStore';
 import { deriveSafetyIntervention } from '@/utils/safety';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -50,21 +49,13 @@ export default function ReportScreen() {
     } = useRelateStore();
     const [selectedTone, setSelectedTone] = useState<string | null>(null);
     const [isRegenerating, setIsRegenerating] = useState(false);
-    const [crmToastMessage, setCrmToastMessage] = useState<string | null>(null);
     const [shareSignal, setShareSignal] = useState(0);
-
-    // Manage dismissed actions locally so we don't mutate the raw report right away
-    const [dismissedActionIds, setDismissedActionIds] = useState<Set<string>>(new Set());
 
     const report = useMemo(() => {
         if (!routeReportId) return currentReport;
         if (currentReport?.id === routeReportId) return currentReport;
         return analysisHistory.find((item) => item.id === routeReportId) ?? null;
     }, [analysisHistory, currentReport, routeReportId]);
-
-    const activeActions = useMemo(() => {
-        return (report?.extractedActions ?? []).filter(a => !dismissedActionIds.has(a.id));
-    }, [report?.extractedActions, dismissedActionIds]);
 
     const safetyIntervention = useMemo(() => deriveSafetyIntervention(report), [report]);
     const isPremiumActive = hasPremiumAccess({
@@ -93,12 +84,6 @@ export default function ReportScreen() {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         }
     }, [currentReport]);
-
-    useEffect(() => {
-        if (!crmToastMessage) return;
-        const timer = setTimeout(() => setCrmToastMessage(null), 2400);
-        return () => clearTimeout(timer);
-    }, [crmToastMessage]);
 
     const selectedReply = useMemo(() => {
         if (!report?.replies?.length) return null;
@@ -135,9 +120,6 @@ export default function ReportScreen() {
                 depth: report.analysisContext.depth,
                 userName: report.analysisContext.userName,
                 otherPartyName: report.analysisContext.otherPartyName,
-                customerCompany: report.analysisContext.customerCompany,
-                businessGoal: report.analysisContext.businessGoal,
-                businessContext: report.analysisContext.businessContext,
                 appLocale,
                 targetLanguageMode: 'app_locale',
             });
@@ -181,27 +163,6 @@ export default function ReportScreen() {
         await Clipboard.setStringAsync(selectedReply.message);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         Alert.alert(t('report.copySuccessTitle'), t('report.copySuccessDesc'));
-    };
-
-    const handleAddActionToCrm = (action: ExtractedAction) => {
-        setDismissedActionIds(prev => new Set(prev).add(action.id));
-
-        // Logic to add to the actual profile task list!
-        if (report?.profileId) {
-            const profile = useRelateStore.getState().profiles.find(p => p.id === report.profileId);
-            if (profile) {
-                const currentTasks = profile.tasks || [];
-                useRelateStore.getState().updateProfile(profile.id, {
-                    tasks: [...currentTasks, { ...action, isCompleted: false }]
-                });
-            }
-        }
-
-        setCrmToastMessage(t('report.crmSuccessDesc', { title: action.title }));
-    };
-
-    const handleDismissAction = (actionId: string) => {
-        setDismissedActionIds(prev => new Set(prev).add(actionId));
     };
 
     return (
@@ -536,17 +497,8 @@ export default function ReportScreen() {
                             />
                         </Animated.View>
 
-                        {/* Smart Action Extractor (CRM+) */}
-                        {activeActions.length > 0 && (
-                            <SmartActionsCard
-                                actions={activeActions}
-                                onAddAction={handleAddActionToCrm}
-                                onDismissAction={handleDismissAction}
-                            />
-                        )}
-
                         {/* AI Interactive Chat */}
-                        <Animated.View entering={FadeInUp.delay(1200).duration(800)} style={{ marginTop: activeActions.length > 0 ? 4 : 24 }}>
+                        <Animated.View entering={FadeInUp.delay(1200).duration(800)} style={{ marginTop: 24 }}>
                             <AiChatBox report={report} />
                         </Animated.View>
 
@@ -585,23 +537,6 @@ export default function ReportScreen() {
                 )}
             </SafeAreaView>
 
-            {crmToastMessage && (
-                <Animated.View entering={FadeInDown.duration(220)} style={styles.crmToastWrap}>
-                    <LinearGradient
-                        colors={['rgba(124, 58, 237, 0.95)', 'rgba(236, 72, 153, 0.92)']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={StyleSheet.absoluteFillObject}
-                    />
-                    <View style={styles.crmToastIcon}>
-                        <Ionicons name="checkmark-done" size={16} color="#FFFFFF" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.crmToastTitle}>{t('report.crmSuccessTitle')}</Text>
-                        <Text style={styles.crmToastDesc}>{crmToastMessage}</Text>
-                    </View>
-                </Animated.View>
-            )}
         </View>
     );
 }
@@ -635,50 +570,6 @@ const styles = StyleSheet.create({
     headerButtonDisabled: {
         opacity: 0.45,
     },
-    crmToastWrap: {
-        position: 'absolute',
-        left: 20,
-        right: 20,
-        bottom: 34,
-        minHeight: 74,
-        borderRadius: 22,
-        overflow: 'hidden',
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.14)',
-        shadowColor: '#EC4899',
-        shadowOpacity: 0.25,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 10 },
-        elevation: 12,
-    },
-    crmToastIcon: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'rgba(255,255,255,0.18)',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.18)',
-    },
-    crmToastTitle: {
-        color: '#FFFFFF',
-        fontSize: 14,
-        fontWeight: '800',
-        marginBottom: 2,
-    },
-    crmToastDesc: {
-        color: 'rgba(255,255,255,0.92)',
-        fontSize: 13,
-        lineHeight: 18,
-        fontWeight: '600',
-    },
-
     scrollContent: { paddingHorizontal: 20, paddingBottom: 100 },
     teaserShareEyebrow: {
         color: '#B1A8D9',

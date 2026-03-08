@@ -62,18 +62,6 @@ export default function UploadModeSelectScreen() {
                                 <Ionicons name="arrow-forward-circle-outline" size={18} color="#FFFFFF" />
                                 <Text style={styles.primaryButtonText}>{t('upload.primaryCta')}</Text>
                             </TouchableOpacity>
-
-                            <TouchableOpacity
-                                activeOpacity={0.82}
-                                style={styles.secondaryWorkspaceButton}
-                                onPress={() => {
-                                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                    router.push('/crm' as any);
-                                }}
-                            >
-                                <Ionicons name="briefcase-outline" size={18} color="#8CD3FF" />
-                                <Text style={styles.secondaryWorkspaceText}>{t('upload.secondaryCta')}</Text>
-                            </TouchableOpacity>
                         </GlassCard>
                     </Animated.View>
 
@@ -193,23 +181,6 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 15,
         fontWeight: '800',
-    },
-    secondaryWorkspaceButton: {
-        marginTop: 8,
-        height: 48,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: 'rgba(201, 143, 255, 0.18)',
-        backgroundColor: 'rgba(255,255,255,0.05)',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 10,
-    },
-    secondaryWorkspaceText: {
-        color: '#F1D7FF',
-        fontSize: 14,
-        fontWeight: '700',
     },
     section: {
         gap: 10,

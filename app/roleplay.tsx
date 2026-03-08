@@ -195,7 +195,7 @@ export default function RoleplayScreen() {
                     personaNotes: personaNotes?.trim(),
                     relationshipContext:
                         relationshipContext?.trim() ||
-                        referenceReport?.analysisContext?.businessContext,
+                        referenceReport?.summary,
                     userName: referenceReport?.analysisContext?.userName || userName.trim() || undefined,
                     otherPartyName:
                         referenceReport?.analysisContext?.otherPartyName ||
